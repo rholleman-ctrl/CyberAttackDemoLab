@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIP Cyber Attack Demonstration Lab — Educational Sandbox</title>
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+  <!-- Educational Sandbox Strip -->
+  <div class="sandbox-strip" id="sandbox-strip">
+    <span>🛡️ EDUCATIONAL SANDBOX — All 13 demonstrations run 100% locally and isolated for classroom instruction on vulnerabilities &amp; defenses (OWASP / Defense-in-Depth).</span>
+  </div>
+
+  <!-- =========================================================
+       VIEW 1: LANDING PAGE (DEMO SELECTOR)
+       ========================================================= -->
+  <div id="view-landing" class="view-landing">
+    <header class="portal-header">
+      <div class="portal-header-inner">
+        <div class="hero-top">
+          <div class="hero-brand">
+            <div class="hero-logo" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <div class="hero-eyebrow">HAN • Security in Practice (SIP) • Interactive Teaching Suite</div>
+              <h1>Cyber Attack Demonstration Lab</h1>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn btn-outline" id="btn-open-glossary" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              Attack Glossary
+            </button>
+            <button class="btn btn-ai" id="btn-open-ai-landing" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3 1.7 6-4.5-3.6L7.5 20l1.7-6L4 10.7l6.1-1.9L12 3z"/></svg>
+              Gemini AI Tutor
+            </button>
+          </div>
+        </div>
+
+        <p class="hero-lead">
+          Select an attack vector below to demonstrate live how the exploit works, what happens under the hood, and why partial fixes fail compared to complete OWASP and Defense-in-Depth mitigations.
+        </p>
+
+        <div class="status-strip" id="status-strip">
+          <div class="status-pill pill-blue">
+            <span class="dot dot-blue"></span>
+            <span id="stat-total-demos">13 Interactive Demos</span>
+          </div>
+          <div class="status-pill" id="pill-server-status">
+            <span class="dot dot-amber"></span>
+            <span>Connecting to local server...</span>
+          </div>
+          <div class="status-pill" id="pill-ai-status">
+            <span class="dot dot-muted"></span>
+            <span>Checking Gemini AI Tutor...</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="landing-main">
+      <!-- Filter & Search Bar -->
+      <section class="toolbar-panel" aria-label="Filter and search demonstrations">
+        <div class="category-tabs" id="category-tabs" role="tablist">
+          <button class="cat-tab active" data-category="all" role="tab" aria-selected="true">
+            All <span class="cat-count" id="count-all">13</span>
+          </button>
+          <button class="cat-tab" data-category="web" role="tab" aria-selected="false">
+            Web &amp; Injection <span class="cat-count" id="count-web">5</span>
+          </button>
+          <button class="cat-tab" data-category="csrf" role="tab" aria-selected="false">
+            Session &amp; CSRF <span class="cat-count" id="count-csrf">3</span>
+          </button>
+          <button class="cat-tab" data-category="network" role="tab" aria-selected="false">
+            Network &amp; Protocol <span class="cat-count" id="count-network">3</span>
+          </button>
+          <button class="cat-tab" data-category="crypto" role="tab" aria-selected="false">
+            Crypto &amp; Wireless <span class="cat-count" id="count-crypto">2</span>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Search by attack, OWASP, layer, protocol (e.g. SQL, XSS, ARP, WPA2)..."
+            autocomplete="off"
+          >
+        </div>
+      </section>
+
+      <!-- Demo Cards Grid -->
+      <section class="cards-grid" id="cards-grid" aria-live="polite">
+        <!-- Dynamically populated via portal.js -->
+      </section>
+
+      <div id="empty-state" class="empty-state hidden">
+        <p>No demonstrations found matching "<span id="empty-query"></span>".</p>
+        <button class="btn btn-outline" id="btn-clear-search" type="button">Clear Filters</button>
+      </div>
+    </main>
+
+    <footer class="portal-footer">
+      <div>SIP Cyber Attack Demonstration Lab — Local Educational Web Application</div>
+      <div class="footer-hint">Tip: launch via <code>python app.py</code> (or <code>start_demo_lab.bat</code>) for live 2-tab CSRF servers, instructor guides, and Gemini AI Tutor.</div>
+    </footer>
+  </div>
+
+  <!-- =========================================================
+       VIEW 2: ACTIVE LAB WORKSPACE
+       ========================================================= -->
+  <div id="view-workspace" class="view-workspace hidden">
+    <header class="workspace-bar">
+      <div class="ws-left">
+        <button class="btn btn-ghost" id="btn-back-home" type="button" title="Back to overview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Overview</span>
+        </button>
+
+        <div class="ws-divider"></div>
+
+        <label class="sr-only" for="ws-demo-select">Select demonstration</label>
+        <select id="ws-demo-select" class="ws-select" title="Switch directly to another demonstration"></select>
+
+        <span id="ws-badge" class="ws-badge">OWASP</span>
+      </div>
+
+      <div class="ws-right">
+        <button class="btn btn-amber btn-sm hidden" id="btn-ws-second-tab" type="button" title="Open a second browser tab for this 2-tab demonstration">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 21h11a2 2 0 0 0 2-2V8"/></svg>
+          <span>2nd Tab</span>
+        </button>
+
+        <button class="btn btn-outline btn-sm" id="btn-ws-guide" type="button" title="Show classroom instructor guide">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span>Instructor Guide</span>
+        </button>
+
+        <button class="btn btn-ai btn-sm" id="btn-ws-ai" type="button" title="Open Gemini AI Tutor for this demo">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3 1.7 6-4.5-3.6L7.5 20l1.7-6L4 10.7l6.1-1.9L12 3z"/></svg>
+          <span>AI Tutor</span>
+        </button>
+
+        <button class="btn btn-icon btn-sm" id="btn-ws-reload" type="button" title="Reload this demonstration">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+
+        <a class="btn btn-icon btn-sm" id="btn-ws-newtab" href="#" target="_blank" rel="noopener" title="Open demonstration in a new tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </a>
+
+        <button class="btn btn-icon btn-sm" id="btn-ws-fullscreen" type="button" title="Toggle fullscreen (for projector)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Stage: Iframe for HTML labs OR Live 2-Tab Control Deck for Python CSRF labs -->
+    <div class="workspace-stage">
+      <iframe
+        id="lab-iframe"
+        class="lab-iframe"
+        title="Interactive Cyber Attack Demonstration"
+      ></iframe>
+
+      <div id="live-csrf-deck" class="live-csrf-deck hidden">
+        <!-- Dynamically populated for live 2-tab CSRF demos -->
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       DRAWER: INSTRUCTOR GUIDE
+       ========================================================= -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+  <aside id="drawer-guide" class="drawer hidden" aria-label="Instructor Guide">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">Instructor Guide &amp; Lesson Walkthrough</div>
+        <h2 id="guide-title">Instructor Guide</h2>
+      </div>
+      <button class="btn btn-icon" id="btn-close-guide" type="button" aria-label="Close guide">✕</button>
+    </div>
+    <div class="drawer-body" id="guide-body">
+      <p class="muted">Loading...</p>
+    </div>
+  </aside>
+
+  <!-- =========================================================
+       DRAWER: GEMINI AI CYBERSECURITY TUTOR
+       ========================================================= -->
+  <aside id="drawer-ai" class="drawer drawer-ai hidden" aria-label="Gemini AI Cybersecurity Tutor">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">Powered by Gemini Interactions API (<span id="ai-model-label">gemini-4-hydrogen</span>)</div>
+        <h2>Gemini AI Teaching Assistant</h2>
+      </div>
+      <div class="drawer-header-actions">
+        <button class="btn btn-icon btn-sm" id="btn-ai-settings" type="button" title="API key settings">⚙</button>
+        <button class="btn btn-icon btn-sm" id="btn-ai-reset" type="button" title="Start new conversation">↺</button>
+        <button class="btn btn-icon" id="btn-close-ai" type="button" aria-label="Close AI Tutor">✕</button>
+      </div>
+    </div>
+
+    <div class="ai-context-bar" id="ai-context-bar">
+      Active context: <strong>General overview (13 labs)</strong>
+    </div>
+
+    <div id="ai-settings-panel" class="ai-settings-panel hidden">
+      <label for="ai-apikey-input">Optional Gemini API key (current browser session only):</label>
+      <div class="ai-key-row">
+        <input type="password" id="ai-apikey-input" placeholder="Leave blank to use server GEMINI_API_KEY">
+        <button class="btn btn-primary btn-sm" id="btn-ai-save-key" type="button">Save</button>
+      </div>
+      <div class="ai-key-hint" id="ai-key-status"></div>
+    </div>
+
+    <div class="ai-chips" id="ai-chips">
+      <button class="chip-btn" type="button" data-prompt="Explain this attack in 4 clear steps suitable for university students.">Explain in 4 steps</button>
+      <button class="chip-btn" type="button" data-prompt="Give me 3 short, thought-provoking discussion questions to ask students during this live demo.">3 Classroom Questions</button>
+      <button class="chip-btn" type="button" data-prompt="What are the key OWASP or Defense-in-Depth mitigations against this attack, and why do partial fixes fail?">Mitigation &amp; OWASP</button>
+      <button class="chip-btn" type="button" data-prompt="Share a brief, recognizable real-world example of this attack type.">Real-World Example</button>
+    </div>
+
+    <div class="ai-messages" id="ai-messages">
+      <div class="ai-msg ai-msg-bot">
+        <strong>Hello!</strong> I'm your Gemini AI teaching assistant for the Cyber Attack Demonstration Lab. Select any demo or ask a question right away about attack mechanics, classroom discussion prompts, or defensive controls.
+      </div>
+    </div>
+
+    <form class="ai-form" id="ai-form">
+      <input
+        type="text"
+        id="ai-input"
+        class="ai-input"
+        placeholder="Ask a question about this attack or its defense..."
+        autocomplete="off"
+      >
+      <button class="btn btn-primary" id="ai-send-btn" type="submit">Send</button>
+    </form>
+  </aside>
+
+  <!-- =========================================================
+       MODAL: ATTACK GLOSSARY
+       ========================================================= -->
+  <div id="modal-glossary" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="glossary-title">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-eyebrow">Reference Taxonomy</div>
+          <h2 id="glossary-title">Cyber Attacks Glossary</h2>
+        </div>
+        <button class="btn btn-icon" id="btn-close-glossary" type="button" aria-label="Close glossary">✕</button>
+      </div>
+      <div class="glossary-search-wrap">
+        <input type="search" id="glossary-search" class="search-input" placeholder="Filter terms (e.g. Phishing, MitM, Ransomware, Zero-Day)...">
+      </div>
+      <div class="modal-body" id="glossary-body">
+        <p class="muted">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="portal.js"></script>
+</body>
+</html>

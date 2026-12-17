@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSRF (Cross-Site Request Forgery) — Interactive Classroom Demo</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter & JetBrains Mono for code/logs -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Subtle animations for educational feedback */
+        @keyframes flashDanger {
+            0%, 100% { background-color: transparent; transform: scale(1); }
+            25% { background-color: rgba(239, 68, 68, 0.25); transform: scale(1.04); }
+            50% { background-color: rgba(239, 68, 68, 0.1); transform: scale(0.99); }
+            75% { background-color: rgba(239, 68, 68, 0.25); transform: scale(1.02); }
+        }
+        @keyframes flashSuccess {
+            0%, 100% { background-color: transparent; }
+            40% { background-color: rgba(16, 185, 129, 0.2); }
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-flash-danger {
+            animation: flashDanger 0.9s ease-in-out;
+        }
+        .animate-flash-success {
+            animation: flashSuccess 0.7s ease-in-out;
+        }
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+        /* Syntax highlighting colors for the HTML source code */
+        .code-tag { color: #f472b6; }
+        .code-attr { color: #93c5fd; }
+        .code-val { color: #86efac; }
+        .code-comment { color: #94a3b8; font-style: italic; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- 1. HEADER & CLASSROOM CONTROLS -->
+    <header class="bg-slate-900 text-white shadow-lg border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Title & Definition -->
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            </svg>
+                        </span>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight">CSRF (Cross-Site Request Forgery) — Interactive Classroom Demo</h1>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
+                        <em>"Target is user system; takes advantage of programmatic functions on a web server while hiding the request on a page not related to the server the request is going to."</em>
+                    </p>
+                </div>
+
+                <!-- Security Mode Selector & Reset -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <div class="inline-flex flex-wrap bg-slate-800 p-1 rounded-xl border border-slate-700" role="group" aria-label="Security Mode">
+                        <button id="btn-mode-vulnerable" onclick="setSecurityMode('vulnerable')"
+                            class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer">
+                            1. Vulnerable
+                        </button>
+                        <button id="btn-mode-csrf" onclick="setSecurityMode('csrf_token')"
+                            class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer">
+                            2. CSRF Token
+                        </button>
+                        <button id="btn-mode-samesite" onclick="setSecurityMode('samesite_strict')"
+                            class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer">
+                            3. SameSite=Strict
+                        </button>
+                    </div>
+
+                    <button onclick="resetDemo()"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 border border-slate-600 transition-colors cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        Reset Demo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. BROWSER COOKIE JAR (Bar below header) -->
+    <div class="bg-amber-50 border-b border-amber-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                <span class="inline-flex items-center gap-1.5 font-semibold text-amber-900">
+                    <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/>
+                    </svg>
+                    Browser Cookie Jar:
+                </span>
+                <div id="cookie-display" class="font-mono text-xs px-2.5 py-1 rounded-md bg-white border border-amber-300 text-slate-800 shadow-sm flex flex-wrap items-center gap-1.5">
+                    <!-- Dynamically populated via JS -->
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span id="login-status-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    Logged in as John Doe
+                </span>
+                <button id="btn-toggle-login" onclick="toggleLogin()"
+                    class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm transition-colors cursor-pointer">
+                    Log Out
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION BANNER (Replaces alert() with clear visual feedback) -->
+    <div id="feedback-banner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+        <div id="feedback-banner-inner" class="rounded-xl p-3.5 border shadow-sm flex items-start justify-between gap-3 animate-slide-in">
+            <div class="flex items-start gap-3">
+                <div id="feedback-icon" class="mt-0.5 shrink-0"></div>
+                <div>
+                    <h3 id="feedback-title" class="text-sm font-bold"></h3>
+                    <p id="feedback-message" class="text-xs sm:text-sm mt-0.5"></p>
+                </div>
+            </div>
+            <button onclick="hideBanner()" class="text-current opacity-60 hover:opacity-100 p-1 cursor-pointer" aria-label="Close">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-6">
+
+        <!-- 3. SPLIT-SCREEN SIMULATION (2 Browser Windows) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+
+            <!-- LEFT WINDOW: LEGITIMATE WEBSITE (https://mybank.com) -->
+            <section class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col">
+                <!-- Browser Chrome -->
+                <div class="bg-slate-100 border-b border-slate-200 px-4 py-2.5 flex items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-rose-400"></span>
+                        <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                        <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+                    </div>
+                    <div class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1 text-xs font-mono text-slate-600 flex items-center gap-2 truncate">
+                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/>
+                        </svg>
+                        <span class="font-semibold text-emerald-700">https://mybank.com</span><span class="text-slate-400">/dashboard</span>
+                    </div>
+                    <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-700">Tab 1</span>
+                </div>
+
+                <!-- Bank Header -->
+                <div class="bg-gradient-to-r from-blue-700 to-emerald-600 text-white p-5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-bold text-lg">
+                                €
+                            </div>
+                            <div>
+                                <h2 class="font-bold text-lg leading-tight">MyBank.com</h2>
+                                <p class="text-xs text-blue-100">Secure Online Banking</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xs text-blue-100">Account Holder</p>
+                            <p class="text-sm font-semibold">John Doe</p>
+                        </div>
+                    </div>
+
+                    <!-- Current Balance -->
+                    <div id="balance-card" class="mt-4 bg-white/10 backdrop-blur rounded-xl p-3.5 border border-white/20 flex items-center justify-between transition-all">
+                        <div>
+                            <p class="text-xs text-blue-100 uppercase tracking-wider font-medium">Current Balance (EU99 BANK 0123 4567 89)</p>
+                            <p id="balance-amount" class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">€ 1,000.00</p>
+                        </div>
+                        <span id="bank-mode-pill" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-500/90 text-white shadow-sm">
+                            Vulnerable
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Bank Content -->
+                <div class="p-5 flex-1 flex flex-col gap-5">
+                    <!-- Logged-out overlay / notice -->
+                    <div id="bank-logged-out-notice" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-5 text-center">
+                        <svg class="w-10 h-10 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                        <h3 class="font-bold text-slate-700">You are logged out of MyBank.com</h3>
+                        <p class="text-xs text-slate-500 mt-1 mb-3">There is no active session cookie present. Feel free to try the attack on the right to see what happens!</p>
+                        <button onclick="toggleLogin()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer">
+                            Log back in as John Doe
+                        </button>
+                    </div>
+
+                    <!-- Transfer Form -->
+                    <form id="bank-transfer-form" onsubmit="handleLegitTransfer(event)" class="space-y-3.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-slate-800">Transfer Money</h3>
+                            <span class="text-xs text-slate-400 font-mono">POST /transfer</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="legit-to" class="block text-xs font-medium text-slate-600 mb-1">Recipient</label>
+                                <input id="legit-to" type="text" value="Corner_Bakery" required
+                                    class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label for="legit-amount" class="block text-xs font-medium text-slate-600 mb-1">Amount (€)</label>
+                                <input id="legit-amount" type="number" min="1" max="1000" value="25" required
+                                    class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            </div>
+                        </div>
+
+                        <!-- Revealed hidden CSRF token (only in mode 2) -->
+                        <div id="csrf-token-badge" class="hidden rounded-lg bg-indigo-50 border border-indigo-200 p-2.5 text-xs">
+                            <div class="flex items-center gap-1.5 text-indigo-800 font-semibold mb-1">
+                                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                                </svg>
+                                Hidden field in form (Anti-CSRF Token):
+                            </div>
+                            <code id="csrf-token-code" class="block font-mono text-[11px] bg-white px-2 py-1 rounded border border-indigo-200 text-indigo-900 break-all">
+                                &lt;input type="hidden" name="csrf_token" value="tk_8x92mPq7vL4z"&gt;
+                            </code>
+                        </div>
+
+                        <button type="submit"
+                            class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                            </svg>
+                            Transfer Money
+                        </button>
+                    </form>
+
+                    <!-- Recent Transactions -->
+                    <div class="border-t border-slate-200 pt-4">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <h3 class="text-sm font-bold text-slate-800">Recent Transactions</h3>
+                            <span id="tx-count" class="text-xs text-slate-400">0 transactions</span>
+                        </div>
+                        <div id="transactions-list" class="space-y-2 max-h-52 overflow-y-auto pr-1">
+                            <!-- Dynamically populated via JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT WINDOW: EXTERNAL / MALICIOUS PAGE (https://free-prizes.com) -->
+            <section class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col">
+                <!-- Browser Chrome -->
+                <div class="bg-slate-100 border-b border-slate-200 px-4 py-2.5 flex items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-full bg-rose-400"></span>
+                        <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                        <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+                    </div>
+                    <div class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1 text-xs font-mono text-slate-600 flex items-center gap-2 truncate">
+                        <svg class="w-3.5 h-3.5 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <span class="font-semibold text-rose-600">https://free-prizes.com</span><span class="text-slate-400">/promo</span>
+                    </div>
+                    <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-rose-100 text-rose-700">Tab 2 (External)</span>
+                </div>
+
+                <!-- Attack Type Selector -->
+                <div class="bg-slate-50 border-b border-slate-200 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Attack Type (Instructor Choice):</span>
+                    <div class="inline-flex bg-slate-200/80 p-1 rounded-lg">
+                        <button id="btn-variant-post" onclick="setAttackVariant('post_form')"
+                            class="px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer">
+                            Variant A: Hidden POST Form
+                        </button>
+                        <button id="btn-variant-get" onclick="setAttackVariant('get_img')"
+                            class="px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer">
+                            Variant B: Hidden &lt;img&gt; (GET)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Malicious Promo Page UI -->
+                <div class="p-5 flex-1 flex flex-col justify-between gap-5">
+                    <!-- Variant A: Free headphones (Hidden POST form) -->
+                    <div id="attack-ui-post" class="rounded-2xl bg-gradient-to-br from-fuchsia-600 via-purple-600 to-indigo-700 text-white p-6 text-center shadow-inner relative overflow-hidden">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400 text-slate-900 text-xs font-extrabold uppercase tracking-wide mb-3 shadow">
+                            🎉 Exclusive Giveaway!
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold leading-snug">
+                            Congratulations! You are our 1,000,000th visitor!
+                        </h2>
+                        <p class="text-sm text-purple-100 mt-2 max-w-md mx-auto">
+                            Click the button below to immediately claim your <strong>free wireless headphones</strong> worth €299!
+                        </p>
+
+                        <!-- Headphones Illustration (Inline SVG) -->
+                        <div class="my-5 flex justify-center">
+                            <div class="w-20 h-20 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/25 shadow-lg">
+                                <svg class="w-12 h-12 text-yellow-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 18v-6a9 9 0 0118 0v6"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <button onclick="executeCsrfAttack('POST')"
+                            class="w-full sm:w-auto px-6 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-900 font-extrabold text-sm shadow-lg transition-transform active:scale-95 cursor-pointer">
+                            🎁 Claim my free headphones!
+                        </button>
+                        <p class="text-[11px] text-purple-200/80 mt-3">
+                            (Looks innocent, but secretly sends a €500 POST request to mybank.com)
+                        </p>
+                    </div>
+
+                    <!-- Variant B: Funny cat photo (Hidden <img> GET request) -->
+                    <div id="attack-ui-get" class="hidden rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-white p-6 text-center shadow-inner">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-orange-600 text-xs font-extrabold uppercase tracking-wide mb-3 shadow">
+                            🐱 Viral Cat Photo!
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold leading-snug">
+                            The funniest cat photo on the internet!
+                        </h2>
+                        <p class="text-sm text-orange-50 mt-2 max-w-md mx-auto">
+                            Click the button to load the photo. In the background, the browser secretly loads an invisible <code class="bg-black/20 px-1.5 py-0.5 rounded font-mono text-xs">&lt;img&gt;</code> tag.
+                        </p>
+
+                        <!-- Cat container (shows a simple SVG cat after clicking) -->
+                        <div id="cat-preview-box" class="my-4 hidden bg-white/15 backdrop-blur rounded-xl p-3 border border-white/25 max-w-xs mx-auto animate-slide-in">
+                            <svg class="w-16 h-16 mx-auto text-white" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M16 24 L14 10 L26 18 C29 17 35 17 38 18 L50 10 L48 24 C52 29 53 38 49 45 C44 52 20 52 15 45 C11 38 12 29 16 24 Z" fill="rgba(255,255,255,0.2)"/>
+                                <circle cx="25" cy="31" r="2.5" fill="currentColor"/>
+                                <circle cx="39" cy="31" r="2.5" fill="currentColor"/>
+                                <path d="M29 37 L32 40 L35 37" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M10 35 L20 36 M10 40 L20 39 M54 35 L44 36 M54 40 L44 39" stroke-linecap="round"/>
+                            </svg>
+                            <p class="text-xs font-semibold mt-1">Meow! (Meanwhile, the hidden &lt;img&gt; GET request has been sent...)</p>
+                        </div>
+
+                        <div class="mt-5">
+                            <button onclick="executeCsrfAttack('GET')"
+                                class="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-orange-50 text-orange-600 font-extrabold text-sm shadow-lg transition-transform active:scale-95 cursor-pointer">
+                                🖼️ Load funny cat photo
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-orange-100 mt-3">
+                            (Triggers a hidden GET request via &lt;img src="https://mybank.com/transfer?..."&gt;)
+                        </p>
+                    </div>
+
+                    <!-- Collapsible section: View hidden HTML source code -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <button onclick="toggleSourceCode()"
+                            class="w-full px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer">
+                            <span class="flex items-center gap-2">
+                                <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                                </svg>
+                                View hidden HTML source code of free-prizes.com
+                            </span>
+                            <svg id="source-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div id="source-code-panel" class="hidden bg-slate-900 p-4 overflow-x-auto">
+                            <pre id="source-code-content" class="font-mono text-xs leading-relaxed text-slate-200"></pre>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 4. LIVE HTTP & SERVER INSPECTOR (Full width at bottom) -->
+        <section class="bg-slate-900 text-slate-100 rounded-2xl shadow-lg border border-slate-800 overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <h2 class="text-sm sm:text-base font-bold tracking-tight">Live HTTP &amp; Server Inspector (mybank.com)</h2>
+                </div>
+                <span class="text-xs text-slate-400 font-mono">Network traffic &amp; server validation in real time</span>
+            </div>
+
+            <div id="http-logs-container" class="p-4 sm:p-5 space-y-3 max-h-96 overflow-y-auto">
+                <!-- Empty state -->
+                <div id="logs-empty-state" class="text-center py-8 text-slate-400 text-sm">
+                    No HTTP requests intercepted yet. Perform a normal transfer on <strong>mybank.com</strong> or click the button on <strong>free-prizes.com</strong>.
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // ==========================================
+        // APPLICATION STATE
+        // ==========================================
+        const state = {
+            mode: 'vulnerable',         // 'vulnerable' | 'csrf_token' | 'samesite_strict'
+            loggedIn: true,
+            balance: 1000,
+            sessionId: '9f8a7b6c',
+            csrfToken: 'tk_8x92mPq7vL4z',
+            attackVariant: 'post_form', // 'post_form' | 'get_img'
+            showSourceCode: false,
+            transactions: [],
+            logs: []
+        };
+
+        // ==========================================
+        // INITIALIZATION & RENDERING
+        // ==========================================
+        function init() {
+            renderAll();
+        }
+
+        function renderAll() {
+            renderModeButtons();
+            renderCookieJar();
+            renderBankUI();
+            renderAttackUI();
+            renderSourceCode();
+            renderTransactions();
+            renderLogs();
+        }
+
+        // 1. Update security mode buttons
+        function renderModeButtons() {
+            const modes = [
+                { id: 'btn-mode-vulnerable', key: 'vulnerable', activeClass: 'bg-rose-600 text-white shadow' },
+                { id: 'btn-mode-csrf', key: 'csrf_token', activeClass: 'bg-indigo-600 text-white shadow' },
+                { id: 'btn-mode-samesite', key: 'samesite_strict', activeClass: 'bg-emerald-600 text-white shadow' }
+            ];
+
+            modes.forEach(m => {
+                const btn = document.getElementById(m.id);
+                if (state.mode === m.key) {
+                    btn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${m.activeClass}`;
+                } else {
+                    btn.className = 'px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg text-slate-300 hover:text-white hover:bg-slate-700/60 transition-all cursor-pointer';
+                }
+            });
+        }
+
+        // 2. Update Browser Cookie Jar
+        function renderCookieJar() {
+            const cookieDisplay = document.getElementById('cookie-display');
+            const loginBadge = document.getElementById('login-status-badge');
+            const loginBtn = document.getElementById('btn-toggle-login');
+
+            if (state.loggedIn) {
+                const sameSiteVal = state.mode === 'samesite_strict' ? 'Strict' : 'None';
+                const sameSiteColor = state.mode === 'samesite_strict'
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : 'bg-rose-100 text-rose-800 border-rose-300';
+
+                cookieDisplay.innerHTML = `
+                    <span class="font-semibold text-blue-700">mybank.com</span>
+                    <span class="text-slate-400">→</span>
+                    <span>session_id=<strong>${state.sessionId}</strong></span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[11px]">HttpOnly</span>
+                    <span class="px-1.5 py-0.5 rounded border text-[11px] font-semibold ${sameSiteColor}">SameSite=${sameSiteVal}</span>
+                `;
+                loginBadge.textContent = 'Logged in as John Doe';
+                loginBadge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+                loginBtn.textContent = 'Log Out';
+            } else {
+                cookieDisplay.innerHTML = `<span class="text-slate-400 italic">No active session cookie for mybank.com</span>`;
+                loginBadge.textContent = 'Logged Out';
+                loginBadge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 border border-slate-300';
+                loginBtn.textContent = 'Log In';
+            }
+        }
+
+        // 3. Update Bank UI
+        function renderBankUI() {
+            document.getElementById('balance-amount').textContent = formatEuro(state.balance);
+
+            const modePill = document.getElementById('bank-mode-pill');
+            if (state.mode === 'vulnerable') {
+                modePill.textContent = 'Vulnerable';
+                modePill.className = 'text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-500/90 text-white shadow-sm';
+            } else if (state.mode === 'csrf_token') {
+                modePill.textContent = 'Protected: CSRF Token';
+                modePill.className = 'text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-500/90 text-white shadow-sm';
+            } else {
+                modePill.textContent = 'Protected: SameSite=Strict';
+                modePill.className = 'text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/90 text-white shadow-sm';
+            }
+
+            // Show/hide transfer form based on login status
+            const formEl = document.getElementById('bank-transfer-form');
+            const loggedOutEl = document.getElementById('bank-logged-out-notice');
+            if (state.loggedIn) {
+                formEl.classList.remove('hidden');
+                loggedOutEl.classList.add('hidden');
+            } else {
+                formEl.classList.add('hidden');
+                loggedOutEl.classList.remove('hidden');
+            }
+
+            // Show/hide CSRF token badge in the bank form
+            const tokenBadge = document.getElementById('csrf-token-badge');
+            const tokenCode = document.getElementById('csrf-token-code');
+            if (state.mode === 'csrf_token') {
+                tokenBadge.classList.remove('hidden');
+                tokenCode.textContent = `<input type="hidden" name="csrf_token" value="${state.csrfToken}">`;
+            } else {
+                tokenBadge.classList.add('hidden');
+            }
+        }
+
+        // 4. Update malicious page UI
+        function renderAttackUI() {
+            const btnPost = document.getElementById('btn-variant-post');
+            const btnGet = document.getElementById('btn-variant-get');
+            const uiPost = document.getElementById('attack-ui-post');
+            const uiGet = document.getElementById('attack-ui-get');
+
+            if (state.attackVariant === 'post_form') {
+                btnPost.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm cursor-pointer';
+                btnGet.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 cursor-pointer';
+                uiPost.classList.remove('hidden');
+                uiGet.classList.add('hidden');
+            } else {
+                btnGet.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm cursor-pointer';
+                btnPost.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 cursor-pointer';
+                uiGet.classList.remove('hidden');
+                uiPost.classList.add('hidden');
+            }
+        }
+
+        // 5. Hidden HTML source code with syntax highlighting
+        function renderSourceCode() {
+            const codeEl = document.getElementById('source-code-content');
+            if (state.attackVariant === 'post_form') {
+                codeEl.innerHTML = `<span class="code-comment">&lt;!-- Hidden form on free-prizes.com --&gt;</span>
+<span class="code-tag">&lt;form</span> <span class="code-attr">id</span>=<span class="code-val">"csrfForm"</span> <span class="code-attr">action</span>=<span class="code-val">"https://mybank.com/transfer"</span> <span class="code-attr">method</span>=<span class="code-val">"POST"</span><span class="code-tag">&gt;</span>
+  <span class="code-tag">&lt;input</span> <span class="code-attr">type</span>=<span class="code-val">"hidden"</span> <span class="code-attr">name</span>=<span class="code-val">"to"</span> <span class="code-attr">value</span>=<span class="code-val">"Attacker_Account"</span><span class="code-tag">&gt;</span>
+  <span class="code-tag">&lt;input</span> <span class="code-attr">type</span>=<span class="code-val">"hidden"</span> <span class="code-attr">name</span>=<span class="code-val">"amount"</span> <span class="code-attr">value</span>=<span class="code-val">"500"</span><span class="code-tag">&gt;</span>
+  <span class="code-comment">&lt;!-- Note: The attacker does not know the secret CSRF token! --&gt;</span>
+  <span class="code-tag">&lt;button</span> <span class="code-attr">type</span>=<span class="code-val">"submit"</span><span class="code-tag">&gt;</span>Claim my free headphones!<span class="code-tag">&lt;/button&gt;</span>
+<span class="code-tag">&lt;/form&gt;</span>`;
+            } else {
+                codeEl.innerHTML = `<span class="code-comment">&lt;!-- Hidden 0x0 image on free-prizes.com --&gt;</span>
+<span class="code-comment">&lt;!-- The browser automatically sends a GET request to load the image --&gt;</span>
+<span class="code-tag">&lt;img</span> <span class="code-attr">src</span>=<span class="code-val">"https://mybank.com/transfer?to=Attacker_Account&amp;amount=500"</span>
+     <span class="code-attr">width</span>=<span class="code-val">"0"</span> <span class="code-attr">height</span>=<span class="code-val">"0"</span> <span class="code-attr">style</span>=<span class="code-val">"display:none;"</span> <span class="code-attr">alt</span>=<span class="code-val">""</span><span class="code-tag">&gt;</span>`;
+            }
+        }
+
+        // 6. Update transaction list
+        function renderTransactions() {
+            const listEl = document.getElementById('transactions-list');
+            const countEl = document.getElementById('tx-count');
+            countEl.textContent = `${state.transactions.length} transaction${state.transactions.length === 1 ? '' : 's'}`;
+
+            if (state.transactions.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400 italic py-2">No transactions executed yet.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = state.transactions.map(tx => {
+                if (tx.isCsrf) {
+                    return `
+                        <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 animate-slide-in">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-rose-600 text-white">CSRF Attack!</span>
+                                    <span class="text-xs font-bold text-rose-900 truncate">To: ${escapeHtml(tx.to)}</span>
+                                </div>
+                                <p class="text-[11px] text-rose-700 mt-0.5">${tx.time} • Unauthorized via ${tx.method}</p>
+                            </div>
+                            <span class="text-sm font-extrabold text-rose-600 shrink-0">- ${formatEuro(tx.amount)}</span>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 animate-slide-in">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-emerald-100 text-emerald-800">Legitimate</span>
+                                <span class="text-xs font-semibold text-slate-800 truncate">To: ${escapeHtml(tx.to)}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">${tx.time} • Via mybank.com (${tx.method})</p>
+                        </div>
+                        <span class="text-sm font-bold text-slate-700 shrink-0">- ${formatEuro(tx.amount)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 7. Update Live HTTP & Server Inspector
+        function renderLogs() {
+            const container = document.getElementById('http-logs-container');
+            const emptyState = document.getElementById('logs-empty-state');
+
+            if (state.logs.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            container.innerHTML = state.logs.map(log => {
+                // Color coding based on outcome
+                let borderClass = 'border-slate-700';
+                let statusBadgeClass = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+                if (log.isCrossSite && log.success) {
+                    // Successful CSRF attack -> RED
+                    borderClass = 'border-rose-500/60 bg-rose-950/20';
+                    statusBadgeClass = 'bg-rose-500/20 text-rose-300 border-rose-500/50';
+                } else if (log.isCrossSite && !log.success) {
+                    // Blocked CSRF attack -> GREEN
+                    borderClass = 'border-emerald-500/50 bg-emerald-950/20';
+                    statusBadgeClass = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50';
+                }
+
+                const cookieHtml = log.cookieSent
+                    ? `<span class="text-amber-300 font-semibold">Cookie: session_id=${state.sessionId}</span> <span class="text-slate-400">(automatically sent by browser)</span>`
+                    : `<span class="text-emerald-400 font-semibold">${log.cookieReason}</span>`;
+
+                const tokenHtml = log.tokenSent
+                    ? `<span class="text-indigo-300 font-semibold">${log.tokenValue} (Valid)</span>`
+                    : `<span class="text-rose-400">Missing / Not sent</span>`;
+
+                return `
+                    <div class="rounded-xl border ${borderClass} p-3.5 sm:p-4 font-mono text-xs animate-slide-in">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-800">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">${log.method}</span>
+                                <span class="text-slate-200 font-semibold break-all">${escapeHtml(log.targetUrl)}</span>
+                                <span class="text-slate-500">• ${log.time}</span>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg border font-sans font-bold text-xs ${statusBadgeClass}">
+                                ${log.statusText}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] sm:text-xs">
+                            <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
+                                <span class="block text-slate-400 font-sans text-[11px] mb-0.5">Source (Origin / Referer)</span>
+                                <span class="${log.isCrossSite ? 'text-rose-400 font-bold' : 'text-emerald-400 font-semibold'}">${log.origin}</span>
+                                ${log.isCrossSite ? '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-sans">Cross-Site</span>' : '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-sans">Same-Site</span>'}
+                            </div>
+
+                            <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
+                                <span class="block text-slate-400 font-sans text-[11px] mb-0.5">Session Cookie in Request</span>
+                                ${cookieHtml}
+                            </div>
+
+                            <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
+                                <span class="block text-slate-400 font-sans text-[11px] mb-0.5">Anti-CSRF Token</span>
+                                ${tokenHtml}
+                            </div>
+                        </div>
+
+                        <div class="mt-2.5 pt-2 border-t border-slate-800/80 font-sans text-xs text-slate-300">
+                            <strong class="text-white">Server Decision:</strong> ${log.explanation}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // INTERACTION HANDLERS
+        // ==========================================
+        function setSecurityMode(newMode) {
+            state.mode = newMode;
+            hideBanner();
+            renderAll();
+        }
+
+        function toggleLogin() {
+            state.loggedIn = !state.loggedIn;
+            hideBanner();
+            renderAll();
+        }
+
+        function setAttackVariant(variant) {
+            state.attackVariant = variant;
+            document.getElementById('cat-preview-box').classList.add('hidden');
+            renderAttackUI();
+            renderSourceCode();
+        }
+
+        function toggleSourceCode() {
+            state.showSourceCode = !state.showSourceCode;
+            const panel = document.getElementById('source-code-panel');
+            const chevron = document.getElementById('source-chevron');
+            if (state.showSourceCode) {
+                panel.classList.remove('hidden');
+                chevron.classList.add('rotate-180');
+            } else {
+                panel.classList.add('hidden');
+                chevron.classList.remove('rotate-180');
+            }
+        }
+
+        function resetDemo() {
+            state.mode = 'vulnerable';
+            state.loggedIn = true;
+            state.balance = 1000;
+            state.transactions = [];
+            state.logs = [];
+            document.getElementById('cat-preview-box').classList.add('hidden');
+            hideBanner();
+            renderAll();
+        }
+
+        // Legitimate transfer from mybank.com
+        function handleLegitTransfer(event) {
+            event.preventDefault();
+            const to = document.getElementById('legit-to').value.trim();
+            const amount = parseFloat(document.getElementById('legit-amount').value);
+
+            if (!to || isNaN(amount) || amount <= 0) return;
+
+            processServerRequest({
+                origin: 'https://mybank.com',
+                isCrossSite: false,
+                method: 'POST',
+                to: to,
+                amount: amount,
+                tokenSent: state.mode === 'csrf_token',
+                tokenValue: state.mode === 'csrf_token' ? state.csrfToken : null
+            });
+        }
+
+        // Malicious request from free-prizes.com
+        function executeCsrfAttack(method) {
+            if (method === 'GET') {
+                document.getElementById('cat-preview-box').classList.remove('hidden');
+            }
+
+            processServerRequest({
+                origin: 'https://free-prizes.com',
+                isCrossSite: true,
+                method: method,
+                to: 'Attacker_Account',
+                amount: 500,
+                tokenSent: false, // External page cannot read the secret token (Same-Origin Policy)
+                tokenValue: null
+            });
+        }
+
+        // ==========================================
+        // SIMULATED BROWSER & SERVER LOGIC
+        // ==========================================
+        function processServerRequest(req) {
+            const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const targetUrl = req.method === 'GET'
+                ? `https://mybank.com/transfer?to=${encodeURIComponent(req.to)}&amount=${req.amount}`
+                : `https://mybank.com/transfer`;
+
+            // Step 1: Does the browser attach the session cookie?
+            let cookieSent = false;
+            let cookieReason = '';
+
+            if (!state.loggedIn) {
+                cookieSent = false;
+                cookieReason = 'NO COOKIE (user is logged out)';
+            } else if (req.isCrossSite && state.mode === 'samesite_strict') {
+                cookieSent = false;
+                cookieReason = 'NO COOKIE (blocked by SameSite=Strict)';
+            } else {
+                cookieSent = true;
+            }
+
+            // Step 2: Server-side validation on mybank.com
+            let success = false;
+            let statusText = '';
+            let explanation = '';
+
+            if (!cookieSent) {
+                // No session cookie received -> 401/403
+                success = false;
+                if (req.isCrossSite && state.mode === 'samesite_strict') {
+                    statusText = '403 Forbidden — Attack blocked!';
+                    explanation = 'The browser refused to send the session cookie on this cross-site request because of SameSite=Strict. The server does not recognize the user and rejects the transaction.';
+                    showBanner('success', 'CSRF attack blocked by SameSite=Strict!', 'The browser did not attach the session cookie to the request to mybank.com. John Doe\'s balance remains safe.');
+                } else {
+                    statusText = '401 Unauthorized — Not logged in';
+                    explanation = 'No session cookie was sent because the user is logged out. CSRF only works when the victim has an active authenticated session.';
+                    showBanner('success', 'Attack failed: User is logged out', 'Because there is no active session cookie in the browser, the attacker cannot execute a transaction.');
+                }
+            } else if (state.mode === 'csrf_token' && (!req.tokenSent || req.tokenValue !== state.csrfToken)) {
+                // CSRF token missing or invalid -> 403
+                success = false;
+                statusText = '403 Forbidden — Attack blocked!';
+                explanation = 'The session cookie was present, but the secret Anti-CSRF token was missing from the request. Because free-prizes.com cannot read this token, the request is rejected.';
+                showBanner('success', 'CSRF attack blocked by CSRF Token!', 'The server checked for the secret token, but the request from free-prizes.com did not contain a valid token.');
+            } else if (state.balance < req.amount) {
+                // Insufficient balance
+                success = false;
+                statusText = '400 Bad Request — Insufficient balance';
+                explanation = `The request was authenticated, but the balance (${formatEuro(state.balance)}) is too low for a transfer of ${formatEuro(req.amount)}.`;
+                showBanner('info', 'Insufficient balance', 'Click "Reset Demo" in the top right to restore the balance to € 1,000.00.');
+            } else {
+                // Transaction is executed!
+                success = true;
+                state.balance -= req.amount;
+                state.transactions.unshift({
+                    id: Date.now(),
+                    to: req.to,
+                    amount: req.amount,
+                    time: time,
+                    isCsrf: req.isCrossSite,
+                    method: req.method
+                });
+
+                if (req.isCrossSite) {
+                    statusText = '200 OK — Transaction executed! (CSRF succeeded)';
+                    explanation = `VULNERABLE: The browser automatically attached the session cookie to the hidden ${req.method} request from free-prizes.com. The server saw no difference from a legitimate request and debited € ${req.amount}!`;
+                    triggerBalanceFlash('danger');
+                    showBanner('danger', '⚠️ CSRF Attack Succeeded! € 500.00 stolen!', `Via the innocent-looking button on free-prizes.com, € 500.00 was secretly transferred to Attacker_Account using John's active session cookie.`);
+                } else {
+                    statusText = '200 OK — Transaction executed';
+                    explanation = `Legitimate transfer of ${formatEuro(req.amount)} to ${req.to} was approved and processed.`;
+                    triggerBalanceFlash('success');
+                    showBanner('info', 'Transfer succeeded', `${formatEuro(req.amount)} was successfully transferred to ${req.to}.`);
+                }
+            }
+
+            // Add log entry to the top of the inspector
+            state.logs.unshift({
+                time,
+                origin: req.origin,
+                isCrossSite: req.isCrossSite,
+                method: req.method,
+                targetUrl,
+                cookieSent,
+                cookieReason,
+                tokenSent: req.tokenSent,
+                tokenValue: req.tokenValue,
+                success,
+                statusText,
+                explanation
+            });
+
+            renderAll();
+        }
+
+        // ==========================================
+        // HELPER FUNCTIONS (ANIMATIONS, ALERTS, FORMAT)
+        // ==========================================
+        function triggerBalanceFlash(type) {
+            const card = document.getElementById('balance-card');
+            card.classList.remove('animate-flash-danger', 'animate-flash-success');
+            void card.offsetWidth; // Force reflow to restart animation
+            card.classList.add(type === 'danger' ? 'animate-flash-danger' : 'animate-flash-success');
+        }
+
+        function showBanner(type, title, message) {
+            const banner = document.getElementById('feedback-banner');
+            const inner = document.getElementById('feedback-banner-inner');
+            const icon = document.getElementById('feedback-icon');
+            const titleEl = document.getElementById('feedback-title');
+            const msgEl = document.getElementById('feedback-message');
+
+            banner.classList.remove('hidden');
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+
+            if (type === 'danger') {
+                inner.className = 'rounded-xl p-3.5 border shadow-sm flex items-start justify-between gap-3 animate-slide-in bg-rose-50 border-rose-300 text-rose-900';
+                icon.innerHTML = `<svg class="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+            } else if (type === 'success') {
+                inner.className = 'rounded-xl p-3.5 border shadow-sm flex items-start justify-between gap-3 animate-slide-in bg-emerald-50 border-emerald-300 text-emerald-900';
+                icon.innerHTML = `<svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+            } else {
+                inner.className = 'rounded-xl p-3.5 border shadow-sm flex items-start justify-between gap-3 animate-slide-in bg-blue-50 border-blue-200 text-blue-900';
+                icon.innerHTML = `<svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+            }
+        }
+
+        function hideBanner() {
+            document.getElementById('feedback-banner').classList.add('hidden');
+        }
+
+        function formatEuro(amount) {
+            return '€ ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Start the demo once the page has loaded
+        window.onload = init;
+    </script>
+</body>
+</html>

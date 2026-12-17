@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL Injection (SQLi) Security Lab — Interactive Classroom Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (PURE CSS, NO CDNs)
+           ========================================================= */
+        :root {
+            --bg-app: #0b1120;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --accent-blue: #38bdf8;
+            --accent-indigo: #6366f1;
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.14);
+            --danger-border: rgba(239, 68, 68, 0.45);
+            --success: #10b981;
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-border: rgba(16, 185, 129, 0.45);
+            --warning: #f59e0b;
+            --warning-bg: rgba(245, 158, 11, 0.14);
+            --warning-border: rgba(245, 158, 11, 0.45);
+            --info: #3b82f6;
+            --info-bg: rgba(59, 130, 246, 0.15);
+            --info-border: rgba(59, 130, 246, 0.45);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           1. TOP BAR (SECURITY MODES & RESET)
+           ========================================================= */
+        .topbar {
+            background: #0f172a;
+            border-bottom: 1px solid var(--border);
+            padding: 13px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .topbar-inner {
+            max-width: 1460px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.25));
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-blue);
+            flex-shrink: 0;
+        }
+
+        .brand h1 {
+            font-size: 1.12rem;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+        }
+
+        .brand p {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            border-radius: var(--radius-sm);
+            padding: 7px 12px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.16s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .btn-mode-vuln.active {
+            background: #dc2626;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(220, 38, 38, 0.35);
+        }
+
+        .btn-mode-black.active {
+            background: #d97706;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(217, 119, 6, 0.35);
+        }
+
+        .btn-mode-prep.active {
+            background: #059669;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(5, 150, 105, 0.35);
+        }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+
+        .btn-reset:hover {
+            background: #273549;
+            border-color: #475569;
+        }
+
+        /* Status bar below header */
+        .mode-banner {
+            background: #131c2e;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.82rem;
+        }
+
+        .mode-banner-inner {
+            max-width: 1460px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .mode-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+
+        .pill-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid var(--danger-border); }
+        .pill-warning { background: var(--warning-bg); color: #fcd34d; border: 1px solid var(--warning-border); }
+        .pill-success { background: var(--success-bg); color: #6ee7b7; border: 1px solid var(--success-border); }
+
+        /* =========================================================
+           MAIN LAYOUT (2 COLUMNS)
+           ========================================================= */
+        .main {
+            max-width: 1460px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 18px 20px;
+            display: grid;
+            grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+            gap: 18px;
+            flex: 1;
+        }
+
+        @media (max-width: 1080px) {
+            .main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .col-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            min-width: 0;
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+        }
+
+        .panel-header {
+            padding: 12px 16px;
+            background: rgba(30, 41, 59, 0.7);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .panel-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .endpoint-badge {
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--accent-blue);
+        }
+
+        .panel-body {
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* =========================================================
+           TABS (SCENARIOS & UNDER THE HOOD)
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 10px;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 11px 12px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .tab-btn:hover { color: #fff; }
+
+        .tab-btn.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+        }
+
+        .tab-badge {
+            background: #ef4444;
+            color: #fff;
+            font-size: 0.67rem;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .tab-badge.visible { display: inline-block; }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* =========================================================
+           FORMS & PRESETS
+           ========================================================= */
+        .section-label {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .preset-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+        }
+
+        .preset-chip {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            font-family: var(--font-sans);
+        }
+
+        .preset-chip:hover {
+            border-color: var(--accent-blue);
+            background: #243247;
+        }
+
+        .preset-chip.danger-chip {
+            border-color: rgba(239, 68, 68, 0.35);
+        }
+
+        .preset-chip.danger-chip:hover {
+            border-color: var(--danger);
+            background: rgba(239, 68, 68, 0.15);
+        }
+
+        .preset-chip.bypass-chip {
+            border-color: rgba(245, 158, 11, 0.45);
+            color: #fde68a;
+        }
+
+        .preset-chip.bypass-chip:hover {
+            border-color: var(--warning);
+            background: rgba(245, 158, 11, 0.16);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .form-grid { grid-template-columns: 1fr; }
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 4px;
+        }
+
+        .text-input {
+            width: 100%;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 9px 12px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.84rem;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .text-input:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+        }
+
+        .btn-submit {
+            width: 100%;
+            margin-top: 10px;
+            padding: 10px 16px;
+            border-radius: 9px;
+            border: none;
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            color: #fff;
+            font-size: 0.88rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
+            transition: filter 0.15s, transform 0.1s;
+        }
+
+        .btn-submit:hover { filter: brightness(1.08); }
+        .btn-submit:active { transform: scale(0.99); }
+
+        /* =========================================================
+           4. LIVE SQL QUERY VISUALIZER
+           ========================================================= */
+        .sql-viz-box {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            font-family: var(--font-mono);
+            font-size: 0.84rem;
+            line-height: 1.7;
+            word-break: break-word;
+        }
+
+        .sql-kw { color: #7dd3fc; font-weight: 700; }
+        .sql-struct { color: #cbd5e1; }
+        .sql-data {
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+            padding: 1px 4px;
+            border-radius: 4px;
+            border-bottom: 1px dashed rgba(250, 204, 21, 0.5);
+        }
+        .sql-inject {
+            background: rgba(239, 68, 68, 0.25);
+            color: #fca5a5;
+            padding: 2px 5px;
+            border-radius: 4px;
+            border: 1px solid rgba(239, 68, 68, 0.6);
+            font-weight: 700;
+        }
+        .sql-comment {
+            color: #64748b;
+            text-decoration: line-through;
+            background: rgba(100, 116, 139, 0.14);
+            padding: 1px 4px;
+            border-radius: 4px;
+        }
+        .inline-tag {
+            display: inline-block;
+            font-family: var(--font-sans);
+            font-size: 0.64rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .tag-inject { background: #dc2626; color: #fff; }
+        .tag-ignored { background: #334155; color: #cbd5e1; text-decoration: none; }
+
+        .legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 0.73rem;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 3px;
+            display: inline-block;
+        }
+
+        .blacklist-preview {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: var(--warning-bg);
+            border: 1px solid var(--warning-border);
+            font-size: 0.79rem;
+        }
+
+        .prepared-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        .prepared-card {
+            background: #060b16;
+            border: 1px solid var(--success-border);
+            border-radius: 9px;
+            padding: 11px 13px;
+        }
+
+        .prepared-title {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #6ee7b7;
+            margin-bottom: 5px;
+        }
+
+        .placeholder-q {
+            display: inline-block;
+            background: #059669;
+            color: #fff;
+            font-weight: 800;
+            padding: 0 6px;
+            border-radius: 4px;
+            margin: 0 2px;
+        }
+
+        /* =========================================================
+           APPLICATION OUTPUT & TABLES
+           ========================================================= */
+        .result-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 14px;
+            font-size: 0.84rem;
+        }
+
+        .alert-card {
+            border-radius: 8px;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+        }
+
+        .alert-success { background: var(--success-bg); border-color: var(--success-border); color: #d1fae5; }
+        .alert-danger { background: var(--danger-bg); border-color: var(--danger-border); color: #fee2e2; }
+        .alert-warning { background: var(--warning-bg); border-color: var(--warning-border); color: #fef3c7; }
+        .alert-info { background: var(--info-bg); border-color: var(--info-border); color: #dbeafe; }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+            margin-top: 6px;
+        }
+
+        .data-table th, .data-table td {
+            text-align: left;
+            padding: 7px 9px;
+            border-bottom: 1px solid var(--border-subtle);
+            word-break: break-word;
+        }
+
+        .data-table th {
+            background: rgba(30, 41, 59, 0.8);
+            color: var(--text-muted);
+            font-size: 0.73rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .data-table tr.leaked-row {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fecaca;
+        }
+
+        /* Blind SQLi Detective */
+        .detective-box {
+            margin-top: 12px;
+            padding: 11px 13px;
+            border-radius: 8px;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+        }
+
+        .detective-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 7px;
+        }
+
+        .fact-chip {
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid var(--success-border);
+            color: #6ee7b7;
+        }
+
+        /* =========================================================
+           RIGHT PANEL: TRACE, DB INSPECTOR & OWASP CODE
+           ========================================================= */
+        .step-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .step-item {
+            border-radius: 9px;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            display: flex;
+            gap: 11px;
+            align-items: flex-start;
+        }
+
+        .step-item.safe { border-left: 4px solid var(--success); background: rgba(16, 185, 129, 0.06); }
+        .step-item.vuln { border-left: 4px solid var(--danger); background: rgba(239, 68, 68, 0.09); }
+        .step-item.blocked { border-left: 4px solid var(--info); background: rgba(59, 130, 246, 0.09); }
+        .step-item.warn { border-left: 4px solid var(--warning); background: rgba(245, 158, 11, 0.08); }
+
+        .step-num {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.72rem;
+            font-weight: 800;
+            flex-shrink: 0;
+            color: #fff;
+        }
+
+        .step-title { font-size: 0.83rem; font-weight: 700; color: #fff; }
+        .step-desc { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+        .step-code {
+            display: inline-block;
+            margin-top: 5px;
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+            background: rgba(0, 0, 0, 0.35);
+            padding: 3px 7px;
+            border-radius: 5px;
+            color: #cbd5e1;
+            word-break: break-all;
+        }
+
+        /* Database Inspector */
+        .db-table-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+
+        .db-table-card.leaked-table {
+            border-color: var(--danger);
+            box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.3);
+        }
+
+        .db-table-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .leak-badge {
+            background: #dc2626;
+            color: #fff;
+            font-family: var(--font-sans);
+            font-size: 0.66rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            letter-spacing: 0.04em;
+        }
+
+        /* Code & Mitigation */
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+
+        .code-card-head {
+            padding: 8px 13px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .code-block {
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+            color: #e2e8f0;
+        }
+
+        .c-bad { color: #fca5a5; }
+        .c-good { color: #6ee7b7; }
+        .c-comm { color: #64748b; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid var(--accent-blue);
+            padding: 9px 15px;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+        }
+
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- 1. TOP BAR WITH 3 LIVE SECURITY MODES + RESET -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1>SQL Injection (SQLi) Security Lab</h1>
+                    <p>Interactive Demonstration — CampusPortal Database (Website Security)</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security Mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (String Concatenation)
+                    </button>
+                    <button id="btn-mode-blacklist" class="btn btn-mode-black" onclick="setMode('blacklist')">
+                        2. Partial Fix (Naive Blacklist)
+                    </button>
+                    <button id="btn-mode-prepared" class="btn btn-mode-prep" onclick="setMode('prepared')">
+                        3. Secure (Prepared Statements / OWASP)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetLab()">↺ Reset Lab</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE EXPLANATION BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="mode-pill pill-danger">CONCATENATION: INSECURE</div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main class="main">
+
+        <!-- LEFT COLUMN: WEB APPLICATION + LIVE SQL VISUALIZER -->
+        <div class="col-stack">
+
+            <!-- 2. VULNERABLE WEB APPLICATION (3 SCENARIO TABS) -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">CampusPortal — Vulnerable Web Application</div>
+                    <span id="active-endpoint" class="endpoint-badge">POST /api/login</span>
+                </div>
+
+                <div class="tabs-bar" role="tablist">
+                    <button id="scen-btn-login" class="tab-btn active" onclick="switchScenario('login')">
+                        Tab A: Login Portal (Auth Bypass)
+                    </button>
+                    <button id="scen-btn-search" class="tab-btn" onclick="switchScenario('search')">
+                        Tab B: Course Search (UNION)
+                    </button>
+                    <button id="scen-btn-blind" class="tab-btn" onclick="switchScenario('blind')">
+                        Tab C: Account Check (Blind SQLi)
+                    </button>
+                </div>
+
+                <div class="panel-body">
+                    <!-- TAB A: LOGIN PORTAL -->
+                    <div id="scen-login" class="tab-content active">
+                        <div class="section-label">
+                            <span>Choose a preset or type live</span>
+                        </div>
+                        <div class="preset-row" style="margin-bottom:12px;">
+                            <button class="preset-chip" onclick="applyLoginPreset('lisa', 'welcome123')">Normal (lisa)</button>
+                            <button class="preset-chip danger-chip" onclick="applyLoginPreset(&quot;admin' --&quot;, '')">Auth Bypass: admin' --</button>
+                            <button class="preset-chip danger-chip" onclick="applyLoginPreset(&quot;' OR '1'='1' --&quot;, '')">Tautology: ' OR '1'='1' --</button>
+                            <button class="preset-chip bypass-chip" onclick="applyLoginPreset(&quot;admin'/**/oR/**/1=1#&quot;, '')">Blacklist Bypass (Mode 2)</button>
+                        </div>
+
+                        <form onsubmit="runLogin(event)">
+                            <div class="form-grid">
+                                <div>
+                                    <label class="field-label" for="login-user">Username</label>
+                                    <input id="login-user" class="text-input" type="text" value="lisa" oninput="updateLiveVisualizer()">
+                                </div>
+                                <div>
+                                    <label class="field-label" for="login-pass">Password</label>
+                                    <input id="login-pass" class="text-input" type="text" value="welcome123" oninput="updateLiveVisualizer()">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn-submit">▶ Log in to CampusPortal</button>
+                        </form>
+                    </div>
+
+                    <!-- TAB B: COURSE SEARCH -->
+                    <div id="scen-search" class="tab-content">
+                        <div class="section-label">
+                            <span>Choose a preset or edit the UNION query live</span>
+                        </div>
+                        <div class="preset-row" style="margin-bottom:12px;">
+                            <button class="preset-chip" onclick="applySearchPreset('Security')">Normal ('Security')</button>
+                            <button class="preset-chip danger-chip" onclick="applySearchPreset(&quot;' UNION SELECT table_name, columns, 'SCHEMA', '-' FROM information_schema --&quot;)">UNION: Schema Discovery</button>
+                            <button class="preset-chip danger-chip" onclick="applySearchPreset(&quot;' UNION SELECT username, password_hash, role, email FROM users --&quot;)">UNION: Leak Passwords</button>
+                            <button class="preset-chip danger-chip" onclick="applySearchPreset(&quot;' UNION SELECT service, api_key, scope, owner FROM secret_keys --&quot;)">UNION: Leak API Keys</button>
+                            <button class="preset-chip bypass-chip" onclick="applySearchPreset(&quot;' uNiOn sElEcT username, password_hash, role, email fRoM users #&quot;)">Blacklist Bypass (Mode 2)</button>
+                        </div>
+
+                        <form onsubmit="runSearch(event)">
+                            <label class="field-label" for="search-term">Search by course name</label>
+                            <input id="search-term" class="text-input" type="text" value="Security" oninput="updateLiveVisualizer()">
+                            <button type="submit" class="btn-submit">▶ Search Course Database</button>
+                        </form>
+                    </div>
+
+                    <!-- TAB C: ACCOUNT CHECK (BLIND SQLI) -->
+                    <div id="scen-blind" class="tab-content">
+                        <div class="section-label">
+                            <span>Boolean-based Blind SQLi probes (no data output, only True/False)</span>
+                        </div>
+                        <div class="preset-row" style="margin-bottom:12px;">
+                            <button class="preset-chip" onclick="applyBlindPreset('admin')">Normal ('admin')</button>
+                            <button class="preset-chip danger-chip" onclick="applyBlindPreset(&quot;admin' AND 1=1 --&quot;)">Blind True (1=1)</button>
+                            <button class="preset-chip danger-chip" onclick="applyBlindPreset(&quot;admin' AND 1=2 --&quot;)">Blind False (1=2)</button>
+                            <button class="preset-chip danger-chip" onclick="applyBlindPreset(&quot;admin' AND LENGTH(password)>8 --&quot;)">Length &gt; 8?</button>
+                            <button class="preset-chip danger-chip" onclick="applyBlindPreset(&quot;admin' AND password LIKE 'Sup%' --&quot;)">Starts with 'Sup'?</button>
+                            <button class="preset-chip bypass-chip" onclick="applyBlindPreset(&quot;admin'/**/aNd/**/password/**/lIkE/**/'Sup%'#&quot;)">Blacklist Bypass (Mode 2)</button>
+                        </div>
+
+                        <form onsubmit="runBlind(event)">
+                            <label class="field-label" for="blind-user">Check if account exists (Forgot Password)</label>
+                            <input id="blind-user" class="text-input" type="text" value="admin" oninput="updateLiveVisualizer()">
+                            <button type="submit" class="btn-submit">▶ Check Account</button>
+                        </form>
+
+                        <!-- Blind SQLi Detective -->
+                        <div class="detective-box">
+                            <div style="font-size:0.76rem;font-weight:700;color:#c7d2fe;">
+                                🕵️ Blind SQLi Detective — Confirmed facts from True/False responses:
+                            </div>
+                            <div id="detective-facts" class="detective-chips">
+                                <span style="font-size:0.74rem;color:var(--text-muted);">No facts inferred yet. Run a boolean probe.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- APPLICATION OUTPUT -->
+                    <div class="result-box">
+                        <div class="section-label" style="margin-bottom:6px;">
+                            <span>Application Output (what the user sees)</span>
+                        </div>
+                        <div id="app-output" style="color:var(--text-muted);">
+                            Choose a preset or enter input and click the execute button.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. LIVE SQL QUERY VISUALIZER -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Live SQL Query Visualizer (Real-time as you type)</div>
+                    <span id="viz-badge" class="endpoint-badge">String Concatenation</span>
+                </div>
+                <div class="panel-body">
+                    <div id="sql-visualizer"></div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- RIGHT COLUMN: UNDER THE HOOD -->
+        <section class="panel" style="min-height: 620px;">
+            <div class="panel-header">
+                <div class="panel-title">Under the Hood — Database &amp; Server</div>
+                <span class="endpoint-badge">CampusDB (In-Memory)</span>
+            </div>
+
+            <div class="tabs-bar" role="tablist">
+                <button id="right-btn-trace" class="tab-btn active" onclick="switchRightTab('trace')">
+                    1. Execution Trace
+                </button>
+                <button id="right-btn-db" class="tab-btn" onclick="switchRightTab('db')">
+                    2. Database Inspector
+                    <span id="badge-db-leak" class="tab-badge">0</span>
+                </button>
+                <button id="right-btn-code" class="tab-btn" onclick="switchRightTab('code')">
+                    3. Secure Code (OWASP)
+                </button>
+            </div>
+
+            <!-- TAB 1: EXECUTION TRACE -->
+            <div id="right-trace" class="tab-content active" style="padding:16px;overflow-y:auto;">
+                <div class="section-label">Step-by-step evaluation of the latest query</div>
+                <div id="trace-steps" class="step-list">
+                    <div class="step-item safe">
+                        <div class="step-num">i</div>
+                        <div>
+                            <div class="step-title">Ready for demonstration</div>
+                            <div class="step-desc">Run an action on the left to see how the query is constructed, filtered, and evaluated by the database.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: DATABASE INSPECTOR -->
+            <div id="right-db" class="tab-content" style="padding:16px;overflow-y:auto;">
+                <div class="section-label">
+                    <span>In-Memory Tables (CampusDB)</span>
+                    <span style="font-weight:500;text-transform:none;">Unauthorized leaked tables highlight in red</span>
+                </div>
+                <div id="db-inspector-container"></div>
+            </div>
+
+            <!-- TAB 3: SECURE CODE (OWASP) -->
+            <div id="right-code" class="tab-content" style="padding:16px;overflow-y:auto;">
+                <div class="alert-card alert-success" style="margin-bottom:14px;font-size:0.8rem;">
+                    <strong>Why Prepared Statements prevent SQLi 100%:</strong> The database first compiles the fixed SQL structure with <code>?</code> placeholders. Parameters are then sent separately as pure data — a single quote <code>'</code> or <code>UNION SELECT</code> can never alter the SQL syntax.
+                </div>
+
+                <div class="code-card">
+                    <div class="code-card-head">
+                        <span>Python (sqlite3 / psycopg)</span>
+                        <span class="mode-pill pill-success" style="font-size:0.66rem;">Parameterized</span>
+                    </div>
+                    <div class="code-block"><span class="c-comm"># VULNERABLE: f-string concatenates input directly into SQL</span>
+<span class="c-bad">cursor.execute(f"SELECT * FROM users WHERE username = '{user}' AND password = '{pw}'")</span>
+
+<span class="c-comm"># SECURE: Use ? (sqlite3) or %s (psycopg) with a parameter tuple</span>
+<span class="c-good">cursor.execute(
+    "SELECT id, username, role FROM users WHERE username = ? AND password = ?",
+    (user, pw)
+)</span></div>
+                </div>
+
+                <div class="code-card">
+                    <div class="code-card-head">
+                        <span>PHP (PDO)</span>
+                        <span class="mode-pill pill-success" style="font-size:0.66rem;">prepare + execute</span>
+                    </div>
+                    <div class="code-block"><span class="c-comm">// VULNERABLE</span>
+<span class="c-bad">$pdo->query("SELECT * FROM courses WHERE name LIKE '%" . $_GET['q'] . "%'");</span>
+
+<span class="c-comm">// SECURE: PDO Prepared Statement</span>
+<span class="c-good">$stmt = $pdo->prepare("SELECT code, name, instructor, credits FROM courses WHERE name LIKE ?");
+$stmt->execute(['%' . $_GET['q'] . '%']);
+$rows = $stmt->fetchAll();</span></div>
+                </div>
+
+                <div class="code-card">
+                    <div class="code-card-head">
+                        <span>Node.js (mysql2 / pg)</span>
+                        <span class="mode-pill pill-success" style="font-size:0.66rem;">Bound Params</span>
+                    </div>
+                    <div class="code-block"><span class="c-comm">// VULNERABLE</span>
+<span class="c-bad">await db.query(`SELECT id FROM users WHERE username = '${user}'`);</span>
+
+<span class="c-comm">// SECURE: Placeholder ? (mysql2) or $1 (pg)</span>
+<span class="c-good">const [rows] = await db.execute(
+    "SELECT id FROM users WHERE username = ?",
+    [user]
+);</span></div>
+                </div>
+
+                <div class="code-card">
+                    <div class="code-card-head">
+                        <span>Java (JDBC PreparedStatement)</span>
+                        <span class="mode-pill pill-success" style="font-size:0.66rem;">setString()</span>
+                    </div>
+                    <div class="code-block"><span class="c-comm">// VULNERABLE</span>
+<span class="c-bad">stmt.executeQuery("SELECT * FROM users WHERE username = '" + user + "'");</span>
+
+<span class="c-comm">// SECURE: PreparedStatement separates code from data</span>
+<span class="c-good">PreparedStatement ps = conn.prepareStatement(
+    "SELECT id, username, role FROM users WHERE username = ? AND password = ?"
+);
+ps.setString(1, user);
+ps.setString(2, password);
+ResultSet rs = ps.executeQuery();</span></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. IN-MEMORY DATABASE (4 TABLES)
+           ========================================================= */
+        const DB = {
+            courses: [
+                { code: "CS-301", name: "Website Security", instructor: "Dr. John Miller", credits: "6" },
+                { code: "CS-304", name: "Cryptography", instructor: "Prof. E. Baker", credits: "6" },
+                { code: "CS-310", name: "Network Security", instructor: "Dr. M. Brooks", credits: "5" },
+                { code: "CS-205", name: "Embedded Systems", instructor: "Dr. S. Fisher", credits: "5" },
+                { code: "CS-402", name: "Machine Learning", instructor: "Dr. A. Carter", credits: "6" }
+            ],
+            users: [
+                { id: 1, username: "admin", password: "SuperSecret2026!", password_hash: "$2b$12$9xK8mPq7vL4zAdminHash", role: "admin", email: "admin@campusportal.edu" },
+                { id: 2, username: "lisa", password: "welcome123", password_hash: "$2b$12$4aB2cDe8fGh1LisaHash", role: "student", email: "lisa.jansen@student.edu" },
+                { id: 3, username: "john", password: "InstructorPass99", password_hash: "$2b$12$7kL9mNo2pQr3JohnHash", role: "instructor", email: "j.miller@campusportal.edu" },
+                { id: 4, username: "mark", password: "qwerty2026", password_hash: "$2b$12$1zY8xWv5uTs6MarkHash", role: "student", email: "mark.baker@student.edu" }
+            ],
+            secret_keys: [
+                { id: 1, service: "ExamDB_Master", api_key: "sk_live_EXAM_9981_SECRET", scope: "read:grades,write:grades", owner: "Exam Board" },
+                { id: 2, service: "Campus_SSO_JWT", api_key: "jwt_sec_a8f92c10e7b44109", scope: "auth:impersonate", owner: "IT Operations" },
+                { id: 3, service: "Cloud_Backup_S3", api_key: "AKIA_CAMPUS_BACKUP_2026", scope: "s3:full_access", owner: "DevOps" }
+            ],
+            information_schema: [
+                { table_name: "courses", columns: "code, name, instructor, credits", row_count: "5", description: "Public course catalog" },
+                { table_name: "users", columns: "id, username, password, password_hash, role, email", row_count: "4", description: "User accounts & hashes" },
+                { table_name: "secret_keys", columns: "id, service, api_key, scope, owner", row_count: "3", description: "Internal API keys" },
+                { table_name: "information_schema", columns: "table_name, columns, row_count, description", row_count: "4", description: "Database metadata" }
+            ]
+        };
+
+        /* =========================================================
+           2. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",       // 'vulnerable' | 'blacklist' | 'prepared'
+            scenario: "login",        // 'login' | 'search' | 'blind'
+            leakedTables: new Set(),  // e.g. 'users', 'secret_keys', 'information_schema'
+            detectiveFacts: new Set() // confirmed facts from Blind SQLi
+        };
+
+        /* =========================================================
+           3. INITIALIZATION & UI CONTROLS
+           ========================================================= */
+        function init() {
+            setMode("vulnerable");
+            switchScenario("login");
+            renderDbInspector();
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "blacklist", "prepared"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+            const vizBadge = document.getElementById("viz-badge");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> User input is concatenated directly into the SQL string. A single quote <code>'</code> breaks out of the data context and triggers SQL injection.";
+                pill.className = "mode-pill pill-danger";
+                pill.textContent = "CONCATENATION: INSECURE";
+                vizBadge.textContent = "String Concatenation";
+            } else if (mode === "blacklist") {
+                desc.innerHTML = "<strong>Mode 2 (Naive Blacklist):</strong> Blocks exact uppercase keywords (<code>OR</code>, <code>AND</code>, <code>UNION</code>, <code>--</code>). Easily bypassed with mixed-case (<code>oR</code>, <code>uNiOn</code>), <code>/**/</code>, or <code>#</code>!";
+                pill.className = "mode-pill pill-warning";
+                pill.textContent = "BLACKLIST: BYPASSABLE";
+                vizBadge.textContent = "Concatenation + Blacklist";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (Prepared Statements / OWASP):</strong> SQL structure (<code>?</code>) and parameters are strictly separated. Input is always treated as literal text.";
+                pill.className = "mode-pill pill-success";
+                pill.textContent = "PREPARED STATEMENTS: SECURE";
+                vizBadge.textContent = "Prepared Statement (?)";
+            }
+
+            updateLiveVisualizer();
+        }
+
+        function switchScenario(scen) {
+            state.scenario = scen;
+            ["login", "search", "blind"].forEach(s => {
+                document.getElementById("scen-" + s).classList.toggle("active", s === scen);
+                document.getElementById("scen-btn-" + s).classList.toggle("active", s === scen);
+            });
+
+            const ep = document.getElementById("active-endpoint");
+            ep.textContent = scen === "login" ? "POST /api/login" : scen === "search" ? "GET /api/courses?q=" : "POST /api/account-check";
+            updateLiveVisualizer();
+        }
+
+        function switchRightTab(tab) {
+            ["trace", "db", "code"].forEach(t => {
+                document.getElementById("right-" + t).classList.toggle("active", t === tab);
+                document.getElementById("right-btn-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function resetLab() {
+            state.leakedTables.clear();
+            state.detectiveFacts.clear();
+            setMode("vulnerable");
+            applyLoginPreset("lisa", "welcome123");
+            applySearchPreset("Security");
+            applyBlindPreset("admin");
+            switchScenario("login");
+            renderDbInspector();
+            renderDetectiveFacts();
+            document.getElementById("app-output").innerHTML = '<span style="color:var(--text-muted);">Lab has been reset. Choose a preset or enter input to begin.</span>';
+            renderTrace([{ type: "safe", title: "Lab reset", desc: "All leaked tables, Blind SQLi facts, and traces have been cleared." }]);
+            showToast("SQLi Security Lab has been reset.");
+        }
+
+        function applyLoginPreset(u, p) {
+            document.getElementById("login-user").value = u;
+            document.getElementById("login-pass").value = p;
+            updateLiveVisualizer();
+        }
+
+        function applySearchPreset(q) {
+            document.getElementById("search-term").value = q;
+            updateLiveVisualizer();
+        }
+
+        function applyBlindPreset(u) {
+            document.getElementById("blind-user").value = u;
+            updateLiveVisualizer();
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2400);
+        }
+
+        function esc(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        /* =========================================================
+           4. NAIVE BLACKLIST FILTER (MODE 2)
+           ========================================================= */
+        function checkNaiveBlacklist(inputs) {
+            // Deliberately naive, case-sensitive blacklist: only checks for exact uppercase OR, AND, UNION, or --
+            const rules = [
+                { label: "OR", regex: /\bOR\b/ },
+                { label: "AND", regex: /\bAND\b/ },
+                { label: "UNION", regex: /\bUNION\b/ },
+                { label: "--", regex: /--/ }
+            ];
+            const hits = [];
+            for (const val of inputs) {
+                for (const r of rules) {
+                    if (r.regex.test(val) && !hits.includes(r.label)) {
+                        hits.push(r.label);
+                    }
+                }
+            }
+            return hits;
+        }
+
+        /* =========================================================
+           5. LIVE SQL QUERY VISUALIZER (REAL-TIME)
+           ========================================================= */
+        function renderHighlightedInput(rawVal, restOfQuery) {
+            const quoteIdx = rawVal.indexOf("'");
+            if (quoteIdx === -1) {
+                return {
+                    html: `<span class="sql-data">${esc(rawVal)}</span>`,
+                    commentedRest: false
+                };
+            }
+
+            // Everything before the first quote is still normal data
+            const beforeQuote = rawVal.slice(0, quoteIdx);
+            const afterQuote = rawVal.slice(quoteIdx); // starts with '
+
+            // Check if there is a comment (-- or #) in the injected portion
+            const commentMatch = afterQuote.match(/(--|#)/);
+            if (commentMatch) {
+                const cIdx = commentMatch.index;
+                const injectedCode = afterQuote.slice(0, cIdx);
+                const commentPart = afterQuote.slice(cIdx);
+                return {
+                    html: `<span class="sql-data">${esc(beforeQuote)}</span><span class="sql-inject">${esc(injectedCode)}<span class="inline-tag tag-inject">CODE INJECTION!</span></span><span class="sql-comment">${esc(commentPart)}</span>`,
+                    commentedRest: true
+                };
+            }
+
+            return {
+                html: `<span class="sql-data">${esc(beforeQuote)}</span><span class="sql-inject">${esc(afterQuote)}<span class="inline-tag tag-inject">CODE INJECTION!</span></span>`,
+                commentedRest: false
+            };
+        }
+
+        function updateLiveVisualizer() {
+            const container = document.getElementById("sql-visualizer");
+
+            if (state.mode === "prepared") {
+                let templateHtml = "";
+                let params = [];
+
+                if (state.scenario === "login") {
+                    const u = document.getElementById("login-user").value;
+                    const p = document.getElementById("login-pass").value;
+                    templateHtml = `<span class="sql-kw">SELECT</span> id, username, role, email <span class="sql-kw">FROM</span> users <span class="sql-kw">WHERE</span> username = <span class="placeholder-q">?</span> <span class="sql-kw">AND</span> password = <span class="placeholder-q">?</span>`;
+                    params = [
+                        { idx: 1, name: "username", val: u },
+                        { idx: 2, name: "password", val: p }
+                    ];
+                } else if (state.scenario === "search") {
+                    const q = document.getElementById("search-term").value;
+                    templateHtml = `<span class="sql-kw">SELECT</span> code, name, instructor, credits <span class="sql-kw">FROM</span> courses <span class="sql-kw">WHERE</span> name <span class="sql-kw">LIKE</span> <span class="placeholder-q">?</span>`;
+                    params = [{ idx: 1, name: "query", val: `%${q}%` }];
+                } else {
+                    const u = document.getElementById("blind-user").value;
+                    templateHtml = `<span class="sql-kw">SELECT</span> id <span class="sql-kw">FROM</span> users <span class="sql-kw">WHERE</span> username = <span class="placeholder-q">?</span>`;
+                    params = [{ idx: 1, name: "username", val: u }];
+                }
+
+                const rowsHtml = params.map(p => `
+                    <tr>
+                        <td style="font-family:var(--font-mono);color:#6ee7b7;">Param #${p.idx} (${p.name})</td>
+                        <td style="font-family:var(--font-mono);color:#94a3b8;">STRING (literal)</td>
+                        <td style="font-family:var(--font-mono);color:#fde047;">${esc(p.val)}</td>
+                    </tr>
+                `).join("");
+
+                container.innerHTML = `
+                    <div class="prepared-grid">
+                        <div class="prepared-card">
+                            <div class="prepared-title">1. Fixed SQL Template (Pre-compiled structure)</div>
+                            <div style="font-family:var(--font-mono);font-size:0.83rem;">${templateHtml}</div>
+                        </div>
+                        <div class="prepared-card">
+                            <div class="prepared-title">2. Bound Parameters (Strictly separated data — never executed as SQL)</div>
+                            <table class="data-table" style="margin-top:2px;">
+                                <thead><tr><th>Parameter</th><th>Type</th><th>Exact Raw Value</th></tr></thead>
+                                <tbody>${rowsHtml}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            // Mode 1 (Vulnerable) or Mode 2 (Blacklist)
+            let sqlHtml = "";
+            let rawInputs = [];
+
+            if (state.scenario === "login") {
+                const u = document.getElementById("login-user").value;
+                const p = document.getElementById("login-pass").value;
+                rawInputs = [u, p];
+                const uViz = renderHighlightedInput(u);
+                const rest = `' AND password = '${esc(p)}'`;
+
+                if (uViz.commentedRest) {
+                    sqlHtml = `<span class="sql-kw">SELECT</span> <span class="sql-struct">id, username, role, email</span> <span class="sql-kw">FROM</span> <span class="sql-struct">users</span> <span class="sql-kw">WHERE</span> <span class="sql-struct">username = '</span>${uViz.html}<span class="sql-comment">${rest}<span class="inline-tag tag-ignored">IGNORED BY DB</span></span>`;
+                } else {
+                    const pViz = renderHighlightedInput(p);
+                    const tail = pViz.commentedRest
+                        ? `<span class="sql-comment">'<span class="inline-tag tag-ignored">IGNORED</span></span>`
+                        : `<span class="sql-struct">'</span>`;
+                    sqlHtml = `<span class="sql-kw">SELECT</span> <span class="sql-struct">id, username, role, email</span> <span class="sql-kw">FROM</span> <span class="sql-struct">users</span> <span class="sql-kw">WHERE</span> <span class="sql-struct">username = '</span>${uViz.html}<span class="sql-struct">'</span> <span class="sql-kw">AND</span> <span class="sql-struct">password = '</span>${pViz.html}${tail}`;
+                }
+            } else if (state.scenario === "search") {
+                const q = document.getElementById("search-term").value;
+                rawInputs = [q];
+                const qViz = renderHighlightedInput(q);
+                const tail = qViz.commentedRest
+                    ? `<span class="sql-comment">%'<span class="inline-tag tag-ignored">IGNORED BY DB</span></span>`
+                    : `<span class="sql-struct">%'</span>`;
+                sqlHtml = `<span class="sql-kw">SELECT</span> <span class="sql-struct">code, name, instructor, credits</span> <span class="sql-kw">FROM</span> <span class="sql-struct">courses</span> <span class="sql-kw">WHERE</span> <span class="sql-struct">name</span> <span class="sql-kw">LIKE</span> <span class="sql-struct">'%</span>${qViz.html}${tail}`;
+            } else {
+                const u = document.getElementById("blind-user").value;
+                rawInputs = [u];
+                const uViz = renderHighlightedInput(u);
+                const tail = uViz.commentedRest
+                    ? `<span class="sql-comment">'<span class="inline-tag tag-ignored">IGNORED BY DB</span></span>`
+                    : `<span class="sql-struct">'</span>`;
+                sqlHtml = `<span class="sql-kw">SELECT</span> <span class="sql-struct">id</span> <span class="sql-kw">FROM</span> <span class="sql-struct">users</span> <span class="sql-kw">WHERE</span> <span class="sql-struct">username = '</span>${uViz.html}${tail}`;
+            }
+
+            let blacklistHtml = "";
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist(rawInputs);
+                if (hits.length > 0) {
+                    blacklistHtml = `
+                        <div class="blacklist-preview">
+                            <strong style="color:#fcd34d;">🛡️ Naive Blacklist Filter (Active):</strong>
+                            Forbidden uppercase token(s) detected: <code>${hits.join(", ")}</code> → Query will be <strong>blocked</strong>.
+                        </div>`;
+                } else {
+                    const hasQuote = rawInputs.some(v => v.includes("'"));
+                    blacklistHtml = `
+                        <div class="blacklist-preview" style="${hasQuote ? 'border-color:var(--danger-border);background:var(--danger-bg);' : ''}">
+                            <strong style="color:${hasQuote ? '#fca5a5' : '#fcd34d'};">⚠️ Naive Blacklist Filter (Allowed through!):</strong>
+                            No exact uppercase matches (<code>OR</code>, <code>AND</code>, <code>UNION</code>, <code>--</code>) found.
+                            ${hasQuote ? '<strong>The single quote and mixed-case/comments slip right through!</strong>' : 'Input is allowed through.'}
+                        </div>`;
+                }
+            }
+
+            container.innerHTML = `
+                <div class="sql-viz-box">${sqlHtml}</div>
+                <div class="legend-row">
+                    <span class="legend-item"><span class="dot" style="background:#7dd3fc;"></span>SQL Structure</span>
+                    <span class="legend-item"><span class="dot" style="background:#fde047;"></span>Normal Data</span>
+                    <span class="legend-item"><span class="dot" style="background:#ef4444;"></span>Injected SQL</span>
+                    <span class="legend-item"><span class="dot" style="background:#64748b;"></span>Commented Out</span>
+                </div>
+                ${blacklistHtml}
+            `;
+        }
+
+        /* =========================================================
+           6. DYNAMIC IN-MEMORY SQL EVALUATOR
+           ========================================================= */
+        // Strip comments (-- or #) outside single quotes and replace /**/ with a space
+        function stripSqlComments(sql) {
+            let inQuote = false;
+            let out = "";
+            for (let i = 0; i < sql.length; i++) {
+                const ch = sql[i];
+                if (ch === "'") {
+                    inQuote = !inQuote;
+                    out += ch;
+                } else if (!inQuote && ch === "-" && sql[i + 1] === "-") {
+                    break;
+                } else if (!inQuote && ch === "#") {
+                    break;
+                } else {
+                    out += ch;
+                }
+            }
+            // Replace MySQL inline comments /**/ with spaces
+            return out.replace(/\/\*[\s\S]*?\*\//g, " ").trim();
+        }
+
+        // Evaluate a single atomic condition against a database row (e.g. 1=1, username='admin', password LIKE 'Sup%', LENGTH(password)>8)
+        function evalAtom(cond, row) {
+            const c = cond.trim().replace(/^\(+|\)+$/g, "").trim();
+            if (!c) return false;
+
+            // 1. Numeric / string equality: 1=1, 1=2, '1'='1'
+            const eqLit = c.match(/^'?([a-zA-Z0-9_]+)'?\s*=\s*'?([a-zA-Z0-9_]+)'?$/);
+            if (eqLit && !(eqLit[1].toLowerCase() in row)) {
+                return eqLit[1] === eqLit[2];
+            }
+
+            // 2. LENGTH(col) op num
+            const lenMatch = c.match(/^LENGTH\s*\(\s*([a-zA-Z0-9_]+)\s*\)\s*(>=|<=|>|<|=)\s*(\d+)$/i);
+            if (lenMatch) {
+                const col = lenMatch[1].toLowerCase();
+                const op = lenMatch[2];
+                const num = parseInt(lenMatch[3], 10);
+                const val = String(row[col] ?? "");
+                if (op === ">") return val.length > num;
+                if (op === ">=") return val.length >= num;
+                if (op === "<") return val.length < num;
+                if (op === "<=") return val.length <= num;
+                if (op === "=") return val.length === num;
+            }
+
+            // 3. col LIKE 'pattern'
+            const likeMatch = c.match(/^([a-zA-Z0-9_]+)\s+LIKE\s+'([^']*)'$/i);
+            if (likeMatch) {
+                const col = likeMatch[1].toLowerCase();
+                const pattern = likeMatch[2];
+                const val = String(row[col] ?? "");
+                const regexStr = "^" + pattern
+                    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                    .replace(/%/g, ".*")
+                    .replace(/_/g, ".") + "$";
+                return new RegExp(regexStr, "i").test(val);
+            }
+
+            // 4. col = 'value'
+            const colEq = c.match(/^([a-zA-Z0-9_]+)\s*=\s*'([^']*)'$/i);
+            if (colEq) {
+                const col = colEq[1].toLowerCase();
+                const expected = colEq[2];
+                return String(row[col] ?? "") === expected;
+            }
+
+            // 5. true / false
+            if (/^true$/i.test(c)) return true;
+            if (/^false$/i.test(c)) return false;
+
+            return false;
+        }
+
+        // Evaluate a full WHERE clause with OR and AND (OR has lower precedence than AND)
+        function evalWhereClause(whereStr, row) {
+            // Split on OR first (case-insensitive, outside quotes)
+            const orParts = splitOutsideQuotes(whereStr, /\bOR\b/i);
+            return orParts.some(orPart => {
+                const andParts = splitOutsideQuotes(orPart, /\bAND\b/i);
+                return andParts.every(atom => evalAtom(atom, row));
+            });
+        }
+
+        function splitOutsideQuotes(str, kwRegex) {
+            const parts = [];
+            let current = "";
+            let inQuote = false;
+            let i = 0;
+
+            while (i < str.length) {
+                if (str[i] === "'") {
+                    inQuote = !inQuote;
+                    current += str[i++];
+                } else if (!inQuote) {
+                    const slice = str.slice(i);
+                    const m = slice.match(new RegExp("^\\s*" + kwRegex.source + "\\s+", "i"));
+                    if (m) {
+                        parts.push(current.trim());
+                        current = "";
+                        i += m[0].length;
+                    } else {
+                        current += str[i++];
+                    }
+                } else {
+                    current += str[i++];
+                }
+            }
+            if (current.trim()) parts.push(current.trim());
+            return parts;
+        }
+
+        /* =========================================================
+           7. SCENARIO HANDLERS (LOGIN, SEARCH, BLIND)
+           ========================================================= */
+
+        // --- TAB A: LOGIN PORTAL ---
+        function runLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById("login-user").value;
+            const pass = document.getElementById("login-pass").value;
+            const steps = [];
+
+            steps.push({
+                type: "safe",
+                title: "POST /api/login received",
+                desc: `Input: username="${user}", password="${pass}"`,
+                code: `Active mode: ${state.mode}`
+            });
+
+            if (state.mode === "prepared") {
+                steps.push({
+                    type: "blocked",
+                    title: "Prepared Statement used",
+                    desc: "The database searches literally for a user with this exact username and password. SQL characters have no effect.",
+                    code: `Params: ["${user}", "${pass}"]`
+                });
+                const match = DB.users.find(r => r.username === user && r.password === pass);
+                renderLoginResult(match, false, steps);
+                return;
+            }
+
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist([user, pass]);
+                if (hits.length > 0) {
+                    steps.push({
+                        type: "blocked",
+                        title: "Blocked by Naive Blacklist",
+                        desc: `Forbidden uppercase token(s) detected: ${hits.join(", ")}.`,
+                        code: "Tip: Try the 'Blacklist Bypass' preset using mixed-case 'oR' and '#'!"
+                    });
+                    document.getElementById("app-output").innerHTML = `
+                        <div class="alert-card alert-warning">
+                            <strong>🛡️ Request blocked by Blacklist filter</strong><br>
+                            <span style="font-size:0.8rem;">Forbidden keywords detected: <code>${hits.join(", ")}</code>. Now try the <em>Blacklist Bypass</em> preset to see why a blacklist is insecure!</span>
+                        </div>`;
+                    renderTrace(steps);
+                    return;
+                } else {
+                    steps.push({
+                        type: "warn",
+                        title: "Naive Blacklist bypassed!",
+                        desc: "No exact uppercase matches found. The raw input still enters the SQL query."
+                    });
+                }
+            }
+
+            // Build unsafe SQL string
+            const rawSql = `SELECT id, username, role, email FROM users WHERE username = '${user}' AND password = '${pass}'`;
+            const cleanSql = stripSqlComments(rawSql);
+            const whereMatch = cleanSql.match(/WHERE\s+([\s\S]+)$/i);
+            const whereClause = whereMatch ? whereMatch[1] : "";
+            const isInjection = user.includes("'") || pass.includes("'");
+
+            steps.push({
+                type: isInjection ? "vuln" : "safe",
+                title: isInjection ? "SQL Injection detected in WHERE clause!" : "WHERE clause evaluated",
+                desc: isInjection
+                    ? "The single quote broke out of the string literal; the database now executes the modified WHERE condition."
+                    : "Standard login verification executed.",
+                code: `WHERE ${whereClause}`
+            });
+
+            const matchedRows = DB.users.filter(row => evalWhereClause(whereClause, row));
+            const loggedInUser = matchedRows[0] || null;
+
+            if (loggedInUser && isInjection) {
+                state.leakedTables.add("users");
+                renderDbInspector();
+            }
+
+            renderLoginResult(loggedInUser, isInjection, steps);
+        }
+
+        function renderLoginResult(userObj, isInjection, steps) {
+            const out = document.getElementById("app-output");
+            if (userObj) {
+                steps.push({
+                    type: isInjection ? "vuln" : "safe",
+                    title: isInjection ? `AUTH BYPASS SUCCEEDED as '${userObj.username}' (${userObj.role})!` : `Successfully logged in as '${userObj.username}'`,
+                    desc: isInjection
+                        ? "The database returned a valid row without the correct password being entered."
+                        : "Username and password match."
+                });
+                out.innerHTML = `
+                    <div class="alert-card ${isInjection ? 'alert-danger' : 'alert-success'}">
+                        <div style="font-weight:800;font-size:0.9rem;">
+                            ${isInjection ? '⚠️ AUTH BYPASS SUCCEEDED!' : '✅ Successfully logged in'}
+                        </div>
+                        <div style="margin-top:4px;font-size:0.82rem;">
+                            Welcome <strong>${esc(userObj.username)}</strong> — Role: <code style="background:rgba(0,0,0,0.3);padding:1px 6px;border-radius:4px;">${esc(userObj.role.toUpperCase())}</code> (${esc(userObj.email)})
+                        </div>
+                    </div>`;
+            } else {
+                steps.push({
+                    type: "safe",
+                    title: "Login denied (0 rows found)",
+                    desc: "The WHERE clause returned no matching user."
+                });
+                out.innerHTML = `
+                    <div class="alert-card alert-info">
+                        <strong>❌ Invalid credentials</strong><br>
+                        <span style="font-size:0.8rem;">No user found with this combination.</span>
+                    </div>`;
+            }
+            renderTrace(steps);
+        }
+
+        // --- TAB B: COURSE SEARCH (UNION EXFILTRATION) ---
+        function runSearch(e) {
+            e.preventDefault();
+            const q = document.getElementById("search-term").value;
+            const steps = [];
+
+            steps.push({
+                type: "safe",
+                title: "GET /api/courses received",
+                desc: `Search query: "${q}"`,
+                code: `Active mode: ${state.mode}`
+            });
+
+            if (state.mode === "prepared") {
+                steps.push({
+                    type: "blocked",
+                    title: "Prepared Statement used",
+                    desc: "The search term is treated purely as a LIKE pattern. UNION SELECT is not executed as SQL.",
+                    code: `Param #1: "%${q}%"`
+                });
+                const rows = DB.courses.filter(v => v.name.toLowerCase().includes(q.toLowerCase()));
+                renderSearchTable(rows.map(r => ({ cols: [r.code, r.name, r.instructor, r.credits], leaked: false })), steps);
+                return;
+            }
+
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist([q]);
+                if (hits.length > 0) {
+                    steps.push({
+                        type: "blocked",
+                        title: "Blocked by Naive Blacklist",
+                        desc: `Forbidden uppercase token(s) detected: ${hits.join(", ")}.`,
+                        code: "Tip: Try 'Blacklist Bypass' with mixed-case 'uNiOn sElEcT' and '#'!"
+                    });
+                    document.getElementById("app-output").innerHTML = `
+                        <div class="alert-card alert-warning">
+                            <strong>🛡️ Search query blocked by Blacklist filter</strong><br>
+                            <span style="font-size:0.8rem;">Forbidden keywords: <code>${hits.join(", ")}</code>. Use the <em>Blacklist Bypass</em> preset to evade this filter.</span>
+                        </div>`;
+                    renderTrace(steps);
+                    return;
+                } else {
+                    steps.push({
+                        type: "warn",
+                        title: "Naive Blacklist bypassed!",
+                        desc: "No exact uppercase matches found; query is executed."
+                    });
+                }
+            }
+
+            const rawSql = `SELECT code, name, instructor, credits FROM courses WHERE name LIKE '%${q}%'`;
+            const cleanSql = stripSqlComments(rawSql);
+
+            // Check for UNION SELECT (case-insensitive)
+            const unionSplit = cleanSql.split(/\bUNION\s+SELECT\b/i);
+            const primarySql = unionSplit[0].trim();
+            const results = [];
+
+            // 1. Evaluate first SELECT on courses
+            const whereMatch = primarySql.match(/WHERE\s+([\s\S]+)$/i);
+            if (whereMatch) {
+                const matchedCourses = DB.courses.filter(r => evalWhereClause(whereMatch[1], r));
+                matchedCourses.forEach(r => {
+                    results.push({ cols: [r.code, r.name, r.instructor, r.credits], leaked: false });
+                });
+            }
+
+            // 2. Evaluate optional UNION SELECT
+            if (unionSplit.length > 1) {
+                const unionPart = unionSplit[1].trim();
+                const unionMatch = unionPart.match(/^([\s\S]+?)\s+FROM\s+([a-zA-Z0-9_]+)/i);
+                if (unionMatch) {
+                    const colExprs = unionMatch[1].split(",").map(s => s.trim());
+                    const targetTable = unionMatch[2].toLowerCase();
+
+                    if (DB[targetTable]) {
+                        state.leakedTables.add(targetTable);
+                        renderDbInspector();
+
+                        steps.push({
+                            type: "vuln",
+                            title: `UNION SELECT executed on table '${targetTable}'!`,
+                            desc: `The attacker appended ${DB[targetTable].length} confidential rows from '${targetTable}' to the courses table.`,
+                            code: `SELECT ${colExprs.join(", ")} FROM ${targetTable}`
+                        });
+
+                        DB[targetTable].forEach(row => {
+                            const vals = [0, 1, 2, 3].map(i => {
+                                const expr = colExprs[i] || "'-'";
+                                const lit = expr.match(/^'(.*)'$/);
+                                if (lit) return lit[1];
+                                return row[expr.toLowerCase()] ?? "(null)";
+                            });
+                            results.push({ cols: vals, leaked: true });
+                        });
+                    } else {
+                        steps.push({
+                            type: "warn",
+                            title: `UNION SELECT: Table '${targetTable}' does not exist`,
+                            desc: "Tip: Use 'UNION: Schema Discovery' first to discover existing table names."
+                        });
+                    }
+                }
+            } else {
+                steps.push({
+                    type: "safe",
+                    title: `Query executed on 'courses' (${results.length} results)`,
+                    desc: "No UNION injection present."
+                });
+            }
+
+            renderSearchTable(results, steps);
+        }
+
+        function renderSearchTable(rows, steps) {
+            const out = document.getElementById("app-output");
+            if (rows.length === 0) {
+                out.innerHTML = `<div class="alert-card alert-info">No courses found for this search query.</div>`;
+                renderTrace(steps);
+                return;
+            }
+
+            const hasLeak = rows.some(r => r.leaked);
+            const tbody = rows.map(r => `
+                <tr class="${r.leaked ? 'leaked-row' : ''}">
+                    <td>${esc(r.cols[0])}</td>
+                    <td>${esc(r.cols[1])}</td>
+                    <td>${esc(r.cols[2])}</td>
+                    <td>${esc(r.cols[3])}</td>
+                </tr>
+            `).join("");
+
+            out.innerHTML = `
+                ${hasLeak ? '<div class="alert-card alert-danger" style="margin-bottom:8px;padding:8px 11px;font-size:0.79rem;"><strong>⚠️ DATA EXFILTRATION VIA UNION SELECT!</strong> Rows highlighted in red come from another database table.</div>' : ''}
+                <table class="data-table">
+                    <thead><tr><th>Code / Col 1</th><th>Course Name / Col 2</th><th>Instructor / Col 3</th><th>Credits / Col 4</th></tr></thead>
+                    <tbody>${tbody}</tbody>
+                </table>`;
+            renderTrace(steps);
+        }
+
+        // --- TAB C: ACCOUNT CHECK (BLIND SQLI) ---
+        function runBlind(e) {
+            e.preventDefault();
+            const user = document.getElementById("blind-user").value;
+            const steps = [];
+
+            steps.push({
+                type: "safe",
+                title: "POST /api/account-check received",
+                desc: `Input: username="${user}" (application only returns Yes/No).`,
+                code: `Active mode: ${state.mode}`
+            });
+
+            if (state.mode === "prepared") {
+                steps.push({
+                    type: "blocked",
+                    title: "Prepared Statement used",
+                    desc: "Boolean conditions such as 'AND 1=1' are not evaluated; they are searched literally as a username.",
+                    code: `Param #1: "${user}"`
+                });
+                const exists = DB.users.some(r => r.username === user);
+                renderBlindResult(exists, false, steps);
+                return;
+            }
+
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist([user]);
+                if (hits.length > 0) {
+                    steps.push({
+                        type: "blocked",
+                        title: "Blocked by Naive Blacklist",
+                        desc: `Forbidden uppercase token(s) detected: ${hits.join(", ")}.`,
+                        code: "Tip: Try 'Blacklist Bypass' with mixed-case 'aNd' and '#'!"
+                    });
+                    document.getElementById("app-output").innerHTML = `
+                        <div class="alert-card alert-warning">
+                            <strong>🛡️ Blocked by Blacklist filter</strong> (${hits.join(", ")})
+                        </div>`;
+                    renderTrace(steps);
+                    return;
+                }
+            }
+
+            const rawSql = `SELECT id FROM users WHERE username = '${user}'`;
+            const cleanSql = stripSqlComments(rawSql);
+            const whereMatch = cleanSql.match(/WHERE\s+([\s\S]+)$/i);
+            const whereClause = whereMatch ? whereMatch[1] : "";
+            const isInjection = user.includes("'");
+
+            const exists = DB.users.some(row => evalWhereClause(whereClause, row));
+
+            steps.push({
+                type: isInjection ? "vuln" : "safe",
+                title: isInjection ? "Boolean Blind SQLi condition evaluated!" : "Account check executed",
+                desc: `The database evaluated the condition as: ${exists ? "TRUE (Account found)" : "FALSE (Not found)"}.`,
+                code: `WHERE ${whereClause}`
+            });
+
+            // Update Blind SQLi Detective if the probe confirms a fact
+            if (isInjection && exists) {
+                state.leakedTables.add("users");
+                renderDbInspector();
+
+                if (/1\s*=\s*1/i.test(whereClause)) {
+                    state.detectiveFacts.add("Blind SQLi confirmed (1=1 → TRUE)");
+                }
+                const likeM = whereClause.match(/password\s+LIKE\s+'([^']+)'/i);
+                if (likeM) {
+                    state.detectiveFacts.add(`admin password matches '${likeM[1]}'`);
+                }
+                const lenM = whereClause.match(/LENGTH\s*\(\s*password\s*\)\s*(>=|<=|>|<|=)\s*(\d+)/i);
+                if (lenM) {
+                    state.detectiveFacts.add(`LENGTH(password) ${lenM[1]} ${lenM[2]}`);
+                }
+                renderDetectiveFacts();
+            }
+
+            renderBlindResult(exists, isInjection, steps);
+        }
+
+        function renderBlindResult(exists, isInjection, steps) {
+            const out = document.getElementById("app-output");
+            if (exists) {
+                out.innerHTML = `
+                    <div class="alert-card alert-success">
+                        <strong>✅ Account found in database</strong><br>
+                        <span style="font-size:0.8rem;">${isInjection ? 'The injected boolean question evaluated to TRUE!' : 'An account exists with this username.'}</span>
+                    </div>`;
+            } else {
+                out.innerHTML = `
+                    <div class="alert-card alert-danger">
+                        <strong>❌ Account not found</strong><br>
+                        <span style="font-size:0.8rem;">${isInjection ? 'The injected boolean question evaluated to FALSE.' : 'No account found with this username.'}</span>
+                    </div>`;
+            }
+            renderTrace(steps);
+        }
+
+        function renderDetectiveFacts() {
+            const el = document.getElementById("detective-facts");
+            if (state.detectiveFacts.size === 0) {
+                el.innerHTML = '<span style="font-size:0.74rem;color:var(--text-muted);">No facts inferred yet. Run a boolean probe.</span>';
+                return;
+            }
+            el.innerHTML = Array.from(state.detectiveFacts)
+                .map(f => `<span class="fact-chip">✓ ${esc(f)}</span>`)
+                .join("");
+        }
+
+        /* =========================================================
+           8. EXECUTION TRACE & DATABASE INSPECTOR RENDERING
+           ========================================================= */
+        function renderTrace(steps) {
+            const el = document.getElementById("trace-steps");
+            el.innerHTML = steps.map((s, idx) => `
+                <div class="step-item ${s.type}">
+                    <div class="step-num">${idx + 1}</div>
+                    <div style="min-width:0;flex:1;">
+                        <div class="step-title">${esc(s.title)}</div>
+                        <div class="step-desc">${esc(s.desc)}</div>
+                        ${s.code ? `<div class="step-code">${esc(s.code)}</div>` : ""}
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        function renderDbInspector() {
+            const container = document.getElementById("db-inspector-container");
+            const badge = document.getElementById("badge-db-leak");
+            badge.textContent = state.leakedTables.size;
+            badge.classList.toggle("visible", state.leakedTables.size > 0);
+
+            const tableConfigs = [
+                { key: "courses", cols: ["code", "name", "instructor", "credits"] },
+                { key: "users", cols: ["id", "username", "password", "role"] },
+                { key: "secret_keys", cols: ["service", "api_key", "scope"] },
+                { key: "information_schema", cols: ["table_name", "columns", "row_count"] }
+            ];
+
+            container.innerHTML = tableConfigs.map(cfg => {
+                const isLeaked = state.leakedTables.has(cfg.key);
+                const rows = DB[cfg.key];
+                const headers = cfg.cols.map(c => `<th>${c}</th>`).join("");
+                const body = rows.map(r => `
+                    <tr class="${isLeaked ? 'leaked-row' : ''}">
+                        ${cfg.cols.map(c => `<td style="font-family:var(--font-mono);font-size:0.74rem;">${esc(r[c])}</td>`).join("")}
+                    </tr>
+                `).join("");
+
+                return `
+                    <div class="db-table-card ${isLeaked ? 'leaked-table' : ''}">
+                        <div class="db-table-head">
+                            <span>TABLE: ${cfg.key} (${rows.length} rows)</span>
+                            ${isLeaked ? '<span class="leak-badge">LEAKED!</span>' : '<span style="font-size:0.7rem;color:var(--text-muted);font-family:var(--font-sans);">Intact</span>'}
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="data-table" style="margin-top:0;">
+                                <thead><tr>${headers}</tr></thead>
+                                <tbody>${body}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+            }).join("");
+        }
+
+        // Start application
+        window.onload = init;
+    </script>
+</body>
+</html>

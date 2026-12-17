@@ -1,0 +1,4 @@
+# Optional: the web application runs on Python 3.12+ with zero external packages.
+# Install google-genai to use the official Gemini Python SDK
+# (otherwise app.py automatically uses the Gemini Interactions v1 REST API).
+google-genai>=3.8.0

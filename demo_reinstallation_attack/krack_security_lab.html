@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KRACK — Key Reinstallation Attack Security Lab</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (100% STANDALONE, NO CDN)
+           ========================================================= */
+        :root {
+            --bg-app: #0f172a;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0b1120;
+            --border: #334155;
+            --border-subtle: #1e293b;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --cyan: #38bdf8;
+            --indigo: #6366f1;
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.14);
+            --danger-border: rgba(239, 68, 68, 0.5);
+            --success: #10b981;
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-border: rgba(16, 185, 129, 0.5);
+            --warning: #f59e0b;
+            --warning-bg: rgba(245, 158, 11, 0.14);
+            --warning-border: rgba(245, 158, 11, 0.5);
+            --info: #38bdf8;
+            --info-bg: rgba(56, 189, 248, 0.14);
+            --info-border: rgba(56, 189, 248, 0.45);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           1. TOP BAR (HEADER & 3 LIVE SECURITY MODES)
+           ========================================================= */
+        .topbar {
+            background: #0b1120;
+            border-bottom: 1px solid var(--border);
+            padding: 13px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .topbar-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(56, 189, 248, 0.24));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+
+        .brand h1 { font-size: 1.15rem; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+        .brand p { font-size: 0.78rem; color: var(--text-muted); }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: var(--radius-sm);
+            padding: 7px 11px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+        .btn-mode-vuln.active { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.4); }
+        .btn-mode-pw.active { background: #d97706; color: #fff; box-shadow: 0 2px 10px rgba(217, 119, 6, 0.4); }
+        .btn-mode-safe.active { background: #059669; color: #fff; box-shadow: 0 2px 10px rgba(5, 150, 105, 0.4); }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-reset:hover { background: #29384e; border-color: #475569; }
+
+        /* Mode explanation bar */
+        .mode-banner {
+            background: #131d31;
+            border-bottom: 1px solid var(--border);
+            padding: 8px 20px;
+            font-size: 0.82rem;
+        }
+        .mode-banner-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .mode-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+        .pill-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid var(--danger-border); }
+        .pill-warning { background: var(--warning-bg); color: #fcd34d; border: 1px solid var(--warning-border); }
+        .pill-success { background: var(--success-bg); color: #6ee7b7; border: 1px solid var(--success-border); }
+
+        /* =========================================================
+           2. CONTAINER & SCENARIO TABS
+           ========================================================= */
+        .container {
+            max-width: 1540px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .scenario-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 8px;
+        }
+
+        .scen-btn {
+            flex: 1;
+            min-width: 240px;
+            padding: 10px 14px;
+            border-radius: 9px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.86rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .scen-btn span.sub { font-size: 0.73rem; font-weight: 500; color: var(--text-dim); }
+        .scen-btn:hover { background: rgba(255, 255, 255, 0.04); color: #fff; }
+        .scen-btn.active {
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.55);
+            color: #fff;
+        }
+        .scen-btn.active span.sub { color: #bae6fd; }
+
+        .scen-panel { display: none; flex-direction: column; gap: 16px; }
+        .scen-panel.active { display: flex; }
+
+        /* =========================================================
+           3. VISUAL 7-STEP HANDSHAKE TIMELINE
+           ========================================================= */
+        .timeline-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+        }
+
+        .timeline-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .timeline-steps {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+        }
+        @media (max-width: 1180px) {
+            .timeline-steps { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+        }
+
+        .tl-step {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 9px 10px;
+            font-size: 0.74rem;
+            transition: all 0.2s ease;
+            opacity: 0.55;
+        }
+        .tl-step.done { opacity: 1; border-color: var(--success-border); background: rgba(16, 185, 129, 0.08); }
+        .tl-step.active-step { opacity: 1; border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+        .tl-step.mitm-hit { opacity: 1; border-color: var(--danger); background: rgba(239, 68, 68, 0.14); }
+        .tl-step.safe-block { opacity: 1; border-color: var(--success); background: rgba(16, 185, 129, 0.14); }
+
+        .tl-num { font-family: var(--font-mono); font-size: 0.69rem; font-weight: 800; color: var(--cyan); text-transform: uppercase; }
+        .tl-title { font-weight: 700; color: #fff; margin-top: 2px; font-size: 0.77rem; }
+        .tl-sub { color: var(--text-muted); margin-top: 2px; font-size: 0.71rem; }
+
+        /* =========================================================
+           4. 3-COLUMN NETWORK PIPELINE
+           ========================================================= */
+        .pipeline-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+        @media (max-width: 1180px) { .pipeline-grid { grid-template-columns: 1fr; } }
+
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+        }
+
+        .panel-header {
+            padding: 12px 15px;
+            background: rgba(15, 23, 42, 0.75);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .panel-header.mitm-header {
+            background: linear-gradient(90deg, rgba(127, 29, 29, 0.55), rgba(15, 23, 42, 0.85));
+            border-bottom-color: rgba(239, 68, 68, 0.4);
+        }
+
+        .panel-title { font-size: 0.92rem; font-weight: 800; color: #fff; }
+        .badge-mono {
+            font-family: var(--font-mono);
+            font-size: 0.71rem;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--cyan);
+        }
+
+        .panel-body {
+            padding: 14px 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            flex: 1;
+        }
+
+        .section-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Status cards in Client & AP */
+        .kv-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .kv-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+        .kv-label { font-size: 0.69rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; }
+        .kv-val {
+            font-family: var(--font-mono);
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #fff;
+            margin-top: 2px;
+            word-break: break-all;
+        }
+
+        .pn-flash {
+            animation: flashRed 0.75s ease-in-out 3;
+            border-color: var(--danger) !important;
+            background: rgba(239, 68, 68, 0.22) !important;
+        }
+        @keyframes flashRed {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+            50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.5); }
+        }
+
+        /* Column buttons */
+        .btn-action {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #273549;
+            color: #fff;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: center;
+        }
+        .btn-action:hover:not(:disabled) { background: #33455e; border-color: var(--cyan); }
+        .btn-action:disabled { opacity: 0.42; cursor: not-allowed; }
+        .btn-primary {
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            border: none;
+        }
+        .btn-primary:hover:not(:disabled) { filter: brightness(1.09); }
+        .btn-danger {
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            border: none;
+        }
+        .btn-danger:hover:not(:disabled) { filter: brightness(1.09); }
+        .btn-warning {
+            background: rgba(245, 158, 11, 0.2);
+            border-color: var(--warning-border);
+            color: #fde68a;
+        }
+        .btn-warning:hover:not(:disabled) { background: rgba(245, 158, 11, 0.34); }
+
+        .btn-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+        /* Toggle Switch */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: var(--bg-input);
+            border: 1px solid var(--danger-border);
+            border-radius: 9px;
+            padding: 9px 12px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .toggle-row input[type="checkbox"] {
+            width: 18px; height: 18px; accent-color: #ef4444; cursor: pointer;
+        }
+
+        /* Intercepted frames & badges */
+        .alert-banner {
+            border-radius: 8px;
+            padding: 9px 11px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            border: 1px solid var(--border);
+        }
+        .alert-danger { background: var(--danger-bg); border-color: var(--danger-border); color: #fecaca; }
+        .alert-success { background: var(--success-bg); border-color: var(--success-border); color: #d1fae5; }
+        .alert-warning { background: var(--warning-bg); border-color: var(--warning-border); color: #fde68a; }
+        .alert-info { background: var(--info-bg); border-color: var(--info-border); color: #bae6fd; }
+
+        .frame-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            margin-bottom: 6px;
+        }
+        .frame-card.reuse { border-color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+
+        /* =========================================================
+           5. LIVE XOR KEYSTREAM VISUALIZER
+           ========================================================= */
+        .xor-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+        }
+
+        .xor-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+        }
+        @media (max-width: 960px) { .xor-grid { grid-template-columns: 1fr; } }
+
+        .xor-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            line-height: 1.65;
+            word-break: break-all;
+        }
+
+        .xor-result-box {
+            margin-top: 12px;
+            border-radius: 10px;
+            padding: 13px 15px;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+        }
+        .xor-result-box.cracked {
+            background: rgba(239, 68, 68, 0.14);
+            border-color: var(--danger);
+        }
+        .xor-result-box.protected {
+            background: rgba(16, 185, 129, 0.12);
+            border-color: var(--success);
+        }
+
+        .hex-cyan { color: var(--cyan); }
+        .hex-amber { color: #fcd34d; }
+        .hex-red { color: #fca5a5; }
+        .hex-green { color: #6ee7b7; font-weight: 800; }
+        .hex-dim { color: var(--text-dim); }
+
+        /* =========================================================
+           6. TAB 3: LIVE XOR LAB INPUTS
+           ========================================================= */
+        .text-input {
+            width: 100%;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 9px 11px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.83rem;
+            outline: none;
+        }
+        .text-input:focus { border-color: var(--cyan); }
+
+        .preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+        .preset-chip {
+            padding: 7px 11px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            color: var(--text-main);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .preset-chip:hover { border-color: var(--cyan); }
+        .preset-chip.active { background: rgba(56, 189, 248, 0.16); border-color: var(--cyan); color: #fff; }
+
+        /* =========================================================
+           7. UNDER THE HOOD (3 BOTTOM INSPECTION TABS)
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.9);
+            border-bottom: 1px solid var(--border);
+            padding: 0 12px;
+            gap: 4px;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 11px 14px;
+            cursor: pointer;
+        }
+        .tab-btn:hover { color: #fff; }
+        .tab-btn.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+
+        .tab-content { display: none; padding: 16px; }
+        .tab-content.active { display: block; }
+
+        .log-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 240px;
+            overflow-y: auto;
+        }
+        .log-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--cyan);
+            border-radius: 7px;
+            padding: 8px 11px;
+            font-size: 0.78rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .log-item.danger { border-left-color: var(--danger); background: rgba(239, 68, 68, 0.08); }
+        .log-item.success { border-left-color: var(--success); background: rgba(16, 185, 129, 0.08); }
+        .log-item.warning { border-left-color: var(--warning); background: rgba(245, 158, 11, 0.08); }
+
+        .log-badge {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            background: #1e293b;
+            color: var(--cyan);
+        }
+
+        .state-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+        .state-table th, .state-table td {
+            text-align: left;
+            padding: 9px 11px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            word-break: break-all;
+        }
+        .state-table th {
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            background: rgba(15, 23, 42, 0.8);
+            width: 240px;
+        }
+
+        .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .subtab-btn {
+            padding: 6px 12px;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .subtab-btn.active { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+
+        .code-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 960px) { .code-grid { grid-template-columns: 1fr; } }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .code-head {
+            padding: 8px 12px;
+            background: rgba(30, 41, 59, 0.9);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .code-pre {
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+        }
+
+        .toast {
+            position: fixed; bottom: 18px; right: 18px;
+            background: #1e293b; color: #fff; border: 1px solid var(--cyan);
+            padding: 9px 15px; border-radius: 9px; font-size: 0.82rem; font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45); z-index: 50;
+            opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s ease;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- 1. TOP BAR (HEADER & 3 LIVE SECURITY MODES) -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">📡</div>
+                <div>
+                    <h1>KRACK — Key Reinstallation Attack Lab</h1>
+                    <p>Simulation of WPA2 4-Way Handshake Nonce Reset &amp; Cryptographic Impact (IEEE 802.11i)</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security Mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (WPA2 Unpatched)
+                    </button>
+                    <button id="btn-mode-strongpw" class="btn btn-mode-pw" onclick="setMode('strongpw')">
+                        2. Half Fix (Strong 64-char Password)
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure (Patched Client / WPA3)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetLab()">🔄 Reset Lab</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE INFO BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="mode-pill pill-danger">WPA2 UNPATCHED: NONCE RESET POSSIBLE</div>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- 2. 3 SCENARIO TABS -->
+        <nav class="scenario-bar" role="tablist">
+            <button id="scen-btn-ccmp" class="scen-btn active" onclick="switchScenario('ccmp')">
+                <span>1. WPA2 4-Way Handshake (CCMP Nonce Reset)</span>
+                <span class="sub">Retransmitted Msg 3 resets TX Nonce (PN) to 1 → Keystream reuse &amp; XOR decryption</span>
+            </button>
+            <button id="scen-btn-allzero" class="scen-btn" onclick="switchScenario('allzero')">
+                <span>2. All-Zero Key Bug (Android 6.0 &amp; Linux wpa_supplicant)</span>
+                <span class="sub">CVE-2017-13082: Wiped RAM buffer installs PTK = 00:00:... → Direct decryption &amp; injection</span>
+            </button>
+            <button id="scen-btn-xorlab" class="scen-btn" onclick="switchScenario('xorlab')">
+                <span>3. Live XOR Lab &amp; Traffic Impact (HTTP vs. HTTPS/TLS)</span>
+                <span class="sub">Test custom messages + why HTTPS/TLS 1.3 with HSTS still protects (Defense-in-Depth)</span>
+            </button>
+        </nav>
+
+        <!-- =========================================================
+             SCENARIO 1: WPA2 4-WAY HANDSHAKE (CCMP NONCE RESET)
+             ========================================================= -->
+        <section id="scen-ccmp" class="scen-panel active">
+            <!-- Visual 7-step Handshake Timeline -->
+            <div class="timeline-card">
+                <div class="timeline-header">
+                    <div class="panel-title">📶 WPA2 4-Way Handshake &amp; KRACK Timeline</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-primary" style="color:#fff;" onclick="stepCcmp()">▶ Next Handshake Step</button>
+                        <button class="btn btn-danger" style="color:#fff;" onclick="runFullCcmp()">⚡ Run Full KRACK Attack</button>
+                    </div>
+                </div>
+                <div id="ccmp-timeline" class="timeline-steps"></div>
+            </div>
+
+            <!-- 3-Column Network Pipeline -->
+            <div class="pipeline-grid">
+                <!-- LEFT: WI-FI CLIENT -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">💻 Wi-Fi Client (Laptop)</div>
+                        <span class="badge-mono">STA 00:1A:2B:3C</span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="kv-grid">
+                            <div class="kv-box">
+                                <div class="kv-label">PTK Installed</div>
+                                <div id="ccmp-client-ptk-set" class="kv-val" style="color:var(--text-dim);">No</div>
+                            </div>
+                            <div id="ccmp-pn-box" class="kv-box">
+                                <div class="kv-label">TX Nonce (PN)</div>
+                                <div id="ccmp-client-pn" class="kv-val" style="color:var(--cyan);">0</div>
+                            </div>
+                        </div>
+                        <div class="kv-box">
+                            <div class="kv-label">Active PTK (Session Key)</div>
+                            <div id="ccmp-client-ptk" class="kv-val" style="font-size:0.74rem;color:var(--text-dim);">Not yet derived</div>
+                        </div>
+
+                        <div class="section-label" style="margin-top:4px;"><span>Send Encrypted Data Frame</span></div>
+                        <button id="btn-send-p1" class="btn-action" onclick="sendCcmpData(1)" disabled>
+                            📤 Send Frame #1: HTTP GET /index.html (Known)
+                        </button>
+                        <button id="btn-send-p2" class="btn-action" onclick="sendCcmpData(2)" disabled>
+                            🔐 Send Frame #2: Cookie: sess=ADMIN_SECRET_99
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CENTER: MITM ATTACKER -->
+                <div class="panel">
+                    <div class="panel-header mitm-header">
+                        <div class="panel-title">🕵️ MitM Attacker (Channel-Based Rogue AP)</div>
+                        <span class="badge-mono" style="color:#fca5a5;">Channel 6 → 11</span>
+                    </div>
+                    <div class="panel-body">
+                        <label class="toggle-row">
+                            <span>🛑 Block Message 4 (MitM trap active)</span>
+                            <input id="ccmp-block-m4" type="checkbox" checked onchange="onToggleBlockM4()">
+                        </label>
+
+                        <div id="ccmp-reuse-alert" class="alert-banner alert-info">
+                            Waiting for 4-Way Handshake... Click <strong>▶ Next Handshake Step</strong> or <strong>⚡ Run Full KRACK Attack</strong>.
+                        </div>
+
+                        <div>
+                            <div class="section-label"><span>Intercepted Encrypted Frames</span></div>
+                            <div id="ccmp-captured-frames">
+                                <div style="font-size:0.76rem;color:var(--text-dim);padding:8px;border:1px dashed var(--border);border-radius:8px;text-align:center;">
+                                    No data frames intercepted yet.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT: ACCESS POINT (ROUTER) -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">📡 Access Point (Router)</div>
+                        <span class="badge-mono">Campus-WiFi (WPA2)</span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="kv-grid">
+                            <div class="kv-box">
+                                <div class="kv-label">ANonce</div>
+                                <div id="ccmp-ap-anonce" class="kv-val" style="font-size:0.75rem;color:var(--cyan);">-</div>
+                            </div>
+                            <div class="kv-box">
+                                <div class="kv-label">Replay Counter</div>
+                                <div id="ccmp-ap-rc" class="kv-val">0</div>
+                            </div>
+                        </div>
+                        <div id="ccmp-ap-status" class="alert-banner alert-info">
+                            AP waiting for Client connection...
+                        </div>
+                        <div>
+                            <div class="section-label"><span>Received &amp; Decrypted Messages</span></div>
+                            <div id="ccmp-ap-received" style="font-family:var(--font-mono);font-size:0.74rem;color:var(--text-dim);">
+                                No messages received yet.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live XOR Keystream Visualizer -->
+            <div class="xor-card">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                    <div class="panel-title">🧮 Live XOR Keystream Visualizer (CCMP / AES-CTR)</div>
+                    <span class="badge-mono">C1 ⊕ P1 = KS → C2 ⊕ KS = P2</span>
+                </div>
+                <div id="ccmp-xor-visualizer" style="margin-top:10px;color:var(--text-muted);font-size:0.82rem;">
+                    Once Frame #1 (known HTTP header) and Frame #2 (secret cookie) are intercepted, the attacker computes the keystream and XOR decryption live here.
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             SCENARIO 2: ALL-ZERO KEY BUG (CVE-2017-13082)
+             ========================================================= -->
+        <section id="scen-allzero" class="scen-panel">
+            <div class="timeline-card">
+                <div class="timeline-header">
+                    <div>
+                        <div class="panel-title">💥 Android 6.0 &amp; Linux wpa_supplicant 2.4–2.6 — All-Zero Key Bug (CVE-2017-13082)</div>
+                        <div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">
+                            After installing the real PTK, the client wipes the temporary RAM buffer. On a retransmitted Msg 3, it installs that wiped all-zero buffer as the key!
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-primary" style="color:#fff;" onclick="stepAllZero()">▶ Next Step</button>
+                        <button class="btn btn-danger" style="color:#fff;" onclick="runFullAllZero()">⚡ Run All-Zero KRACK</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pipeline-grid">
+                <!-- LEFT: ANDROID / LINUX CLIENT -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">📱 Client (Android 6.0 / wpa_supplicant)</div>
+                        <span class="badge-mono">CVE-2017-13082</span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="kv-box">
+                            <div class="kv-label">Temporary PTK Buffer in RAM</div>
+                            <div id="az-ram-buf" class="kv-val" style="font-size:0.74rem;color:var(--cyan);">Still empty</div>
+                        </div>
+                        <div id="az-ptk-box" class="kv-box">
+                            <div class="kv-label">Installed PTK in Wi-Fi Driver</div>
+                            <div id="az-driver-ptk" class="kv-val" style="font-size:0.74rem;color:var(--text-dim);">No key</div>
+                        </div>
+                        <div id="az-client-alert" class="alert-banner alert-info">
+                            Ready for 4-Way Handshake. Click <strong>▶ Next Step</strong>.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CENTER: MITM ATTACKER -->
+                <div class="panel">
+                    <div class="panel-header mitm-header">
+                        <div class="panel-title">🕵️ MitM Attacker (No P1 Needed!)</div>
+                        <span class="badge-mono" style="color:#fca5a5;">Key = 00:00:...</span>
+                    </div>
+                    <div class="panel-body">
+                        <div id="az-mitm-status" class="alert-banner alert-info">
+                            Blocks Msg 4 so the AP retransmits Msg 3. Once the client installs the All-Zero Key, the attacker can directly decrypt and forge all traffic.
+                        </div>
+                        <div class="xor-box" id="az-decrypted-box" style="color:var(--text-dim);">
+                            Waiting for traffic encrypted with All-Zero Key...
+                        </div>
+                        <button id="btn-az-inject" class="btn-action btn-danger" onclick="injectAllZeroPacket()" disabled>
+                            💉 Inject Forged Packet with All-Zero Key (HTTP Phishing Redirect)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- RIGHT: ACCESS POINT / BROWSER IMPACT -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">📡 Access Point &amp; Browser Impact</div>
+                        <span class="badge-mono">Packet Injection</span>
+                    </div>
+                    <div class="panel-body">
+                        <div id="az-ap-status" class="alert-banner alert-info">
+                            AP waiting for Msg 4 from client...
+                        </div>
+                        <div>
+                            <div class="section-label"><span>Injected Packets Received by Victim</span></div>
+                            <div id="az-injected-view" class="xor-box" style="color:var(--text-dim);">
+                                No forged packets injected yet.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             SCENARIO 3: LIVE XOR LAB & TRAFFIC IMPACT (HTTP vs HTTPS)
+             ========================================================= -->
+        <section id="scen-xorlab" class="scen-panel">
+            <div class="xor-card">
+                <div class="section-label">
+                    <span>Choose a Traffic Preset or enter two custom messages</span>
+                </div>
+                <div class="preset-row" style="margin-bottom:14px;">
+                    <button id="xl-preset-http" class="preset-chip active" onclick="loadXorPreset('http')">
+                        Preset A: Unencrypted HTTP Session
+                    </button>
+                    <button id="xl-preset-https" class="preset-chip" onclick="loadXorPreset('https')">
+                        Preset B: HTTPS / TLS 1.3 with HSTS (Defense-in-Depth)
+                    </button>
+                    <button id="xl-preset-sslstrip" class="preset-chip" onclick="loadXorPreset('sslstrip')">
+                        Preset C: HTTP→HTTPS Downgrade (SSLStrip without HSTS)
+                    </button>
+                </div>
+
+                <div class="xor-grid" style="margin-top:0;margin-bottom:12px;">
+                    <div>
+                        <label class="section-label" for="xl-p1">Message 1 — P1 (Known plaintext, e.g. HTTP header)</label>
+                        <input id="xl-p1" class="text-input" type="text" oninput="renderXorLab()">
+                    </div>
+                    <div>
+                        <label class="section-label" for="xl-p2">Message 2 — P2 (Victim's secret payload)</label>
+                        <input id="xl-p2" class="text-input" type="text" oninput="renderXorLab()">
+                    </div>
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding:10px 12px;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;">
+                    <div style="font-size:0.82rem;">
+                        <strong>Nonce status for this experiment:</strong>
+                        <span id="xl-pn-label" style="margin-left:6px;font-family:var(--font-mono);color:#fca5a5;">PN1 = 1, PN2 = 1 (Nonce Reuse — KRACK Vulnerable!)</span>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button id="btn-xl-same" class="btn btn-mode-vuln active" onclick="setXorLabReuse(true)">PN1 == PN2 (Vulnerable)</button>
+                        <button id="btn-xl-diff" class="btn btn-mode-safe" onclick="setXorLabReuse(false)">PN1 ≠ PN2 (Secure)</button>
+                    </div>
+                </div>
+
+                <div id="xl-explanation" class="alert-banner alert-warning" style="margin-bottom:12px;"></div>
+                <div id="xl-output"></div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             3. UNDER THE HOOD (3 BOTTOM INSPECTION TABS)
+             ========================================================= -->
+        <section class="panel">
+            <div class="tabs-bar" role="tablist">
+                <button id="tab-btn-trace" class="tab-btn active" onclick="switchBottomTab('trace')">
+                    📜 Protocol &amp; Crypto Trace
+                </button>
+                <button id="tab-btn-state" class="tab-btn" onclick="switchBottomTab('state')">
+                    🧠 Client State Machine &amp; Key Memory
+                </button>
+                <button id="tab-btn-code" class="tab-btn" onclick="switchBottomTab('code')">
+                    🛡️ Secure Code &amp; Mitigation (OWASP / IEEE 802.11)
+                </button>
+            </div>
+
+            <!-- TAB A: PROTOCOL & CRYPTO TRACE -->
+            <div id="tab-trace" class="tab-content active">
+                <div id="trace-log-list" class="log-list">
+                    <div class="log-item">
+                        <span class="log-badge">INFO</span>
+                        <span>KRACK Security Lab initialized. Select a mode at the top and start the 4-Way Handshake.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB B: CLIENT STATE MACHINE & KEY MEMORY -->
+            <div id="tab-state" class="tab-content">
+                <table class="state-table">
+                    <tbody>
+                        <tr>
+                            <th>Wi-Fi Password (PSK)</th>
+                            <td>
+                                <span id="st-wifi-pw" style="color:#fcd34d;">CampusWiFi2026!</span>
+                                <span class="mode-pill pill-success" style="margin-left:8px;font-size:0.68rem;">NEVER LEAKED</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>PMK (Pairwise Master Key)</th>
+                            <td id="st-pmk" style="color:var(--text-muted);">-</td>
+                        </tr>
+                        <tr>
+                            <th>PTK (Active Session Key)</th>
+                            <td id="st-ptk" style="color:var(--cyan);">Not yet installed</td>
+                        </tr>
+                        <tr>
+                            <th>ptk_installed Flag</th>
+                            <td id="st-ptk-flag">false</td>
+                        </tr>
+                        <tr>
+                            <th>Client TX Nonce (PN)</th>
+                            <td id="st-pn">0</td>
+                        </tr>
+                        <tr>
+                            <th>AP Replay Counter</th>
+                            <td id="st-rc">0</td>
+                        </tr>
+                        <tr>
+                            <th>Nonce Reuse Count</th>
+                            <td id="st-reuse-count" style="color:#4ade80;font-weight:800;">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- TAB C: SECURE CODE & MITIGATION -->
+            <div id="tab-code" class="tab-content">
+                <div class="subtabs">
+                    <button id="sub-btn-c" class="subtab-btn active" onclick="switchCodeSubtab('c')">C (wpa_supplicant patch)</button>
+                    <button id="sub-btn-proto" class="subtab-btn" onclick="switchCodeSubtab('proto')">Protocol (WPA2 vs. WPA3)</button>
+                    <button id="sub-btn-did" class="subtab-btn" onclick="switchCodeSubtab('did')">Defense-in-Depth</button>
+                </div>
+                <div id="code-subtab-body"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. DETERMINISTIC PSEUDO-AES-CTR KEYSTREAM & XOR ENGINE
+           Identical (PTK, PN) => exact identical keystream bytes!
+           Different PN => completely different unpredictable keystream!
+           ========================================================= */
+        function generateKeystreamBytes(ptkHex, pn, length) {
+            const bytes = [];
+            let seed = 0x811c9dc5;
+            const input = `${ptkHex}::PN=${pn}`;
+            for (let i = 0; i < input.length; i++) {
+                seed ^= input.charCodeAt(i);
+                seed = Math.imul(seed, 0x01000193) >>> 0;
+            }
+            for (let i = 0; i < length; i++) {
+                seed ^= (seed << 13) >>> 0;
+                seed ^= (seed >>> 17);
+                seed ^= (seed << 5) >>> 0;
+                bytes.push((seed ^ (i * 73)) & 0xff);
+            }
+            return bytes;
+        }
+
+        function strToBytes(str) {
+            const arr = [];
+            for (let i = 0; i < str.length; i++) arr.push(str.charCodeAt(i) & 0xff);
+            return arr;
+        }
+
+        function bytesToHex(bytes, maxLen = 28) {
+            const slice = bytes.slice(0, maxLen);
+            const hex = slice.map(b => b.toString(16).padStart(2, "0")).join(" ");
+            return bytes.length > maxLen ? hex + " ..." : hex;
+        }
+
+        function bytesToPrintable(bytes) {
+            return bytes.map(b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : "·").join("");
+        }
+
+        function xorBytes(a, b) {
+            const len = Math.min(a.length, b.length);
+            const out = [];
+            for (let i = 0; i < len; i++) out.push(a[i] ^ b[i]);
+            return out;
+        }
+
+        function pseudoHashHex(str, bytesCount = 16) {
+            const b = generateKeystreamBytes(str, 42, bytesCount);
+            return b.map(x => x.toString(16).padStart(2, "0")).join(":");
+        }
+
+        /* =========================================================
+           2. CONSTANTS & CODE EXAMPLES
+           ========================================================= */
+        const WEAK_PW = "CampusWiFi2026!";
+        const STRONG_PW = "9fK#2mP!xQ7vL$4zR8nB@6wT1yC%5hJ&0dG*3sF^8uV+2eW-7aN=4qM!9pX#6cZ1";
+        const ALL_ZERO_KEY = "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00";
+
+        const P1_DEFAULT = "GET /index.html Host: uni.edu";
+        const P2_DEFAULT = "Cookie: sess=ADMIN_SECRET_99 ";
+
+        const TIMELINE_DEF = [
+            { num: "Step 1", title: "AP → Client: Msg 1", sub: "ANonce, Replay=1" },
+            { num: "Step 2", title: "Client → AP: Msg 2", sub: "SNonce, MIC" },
+            { num: "Step 3", title: "AP → Client: Msg 3", sub: "Install PTK (PN=1)" },
+            { num: "Step 4", title: "Client → AP: Msg 4", sub: "MitM blocks!" },
+            { num: "Step 5", title: "Data Frame #1 (C1)", sub: "Known P1, PN=1" },
+            { num: "Step 6", title: "AP resends Msg 3", sub: "PTK Reinstall?!" },
+            { num: "Step 7", title: "Data Frame #2 (C2)", sub: "Secret P2 + XOR!" }
+        ];
+
+        const MITIGATION_TABS = {
+            c: `
+                <div class="code-grid">
+                    <div class="code-card" style="border-color:var(--danger-border);">
+                        <div class="code-head" style="color:#fca5a5;">❌ Vulnerable (wpa_supplicant before patch)</div>
+                        <div class="code-pre" style="color:#fca5a5;">/* Processes Message 3 from Access Point */
+void wpa_supplicant_process_3_of_4(struct wpa_sm *sm) {
+    /* BUG: Blindly installs PTK on EVERY Msg 3!
+       This causes the hardware driver to reset TX Nonce (PN) to 1,
+       or (in v2.4-2.6) installs a wiped All-Zero Key! */
+    wpa_sm_set_key(sm, sm->ptk);
+    os_memset(&sm->ptk, 0, sizeof(sm->ptk)); // RAM wiped!
+    wpa_supplicant_send_4_of_4(sm);
+}</div>
+                    </div>
+                    <div class="code-card" style="border-color:var(--success-border);">
+                        <div class="code-head" style="color:#6ee7b7;">✅ Secure (Patched wpa_supplicant)</div>
+                        <div class="code-pre" style="color:#6ee7b7;">/* Patched against KRACK (CVE-2017-13077 / 13082) */
+void wpa_supplicant_process_3_of_4(struct wpa_sm *sm) {
+    if (sm->ptk_installed) {
+        /* Key is ALREADY installed!
+           Do NOT reinstall PTK and do NOT reset PN! */
+        wpa_printf(MSG_INFO, "PTK already installed, skip reinstall");
+    } else {
+        wpa_sm_set_key(sm, sm->ptk);
+        sm->ptk_installed = 1;
+    }
+    /* Still reply cleanly with Msg 4 to complete the handshake */
+    wpa_supplicant_send_4_of_4(sm);
+}</div>
+                    </div>
+                </div>`,
+            proto: `
+                <div class="code-grid">
+                    <div class="code-card" style="border-color:var(--warning-border);">
+                        <div class="code-head" style="color:#fcd34d;">WPA2-PSK (IEEE 802.11i)</div>
+                        <div class="code-pre" style="color:#e2e8f0;">• Uses 4-Way Handshake with a shared PSK.
+• The standard did not explicitly require that a
+  PTK be installed only once.
+• No Forward Secrecy (PMK is static per password).
+• Vulnerable to KRACK on unpatched clients,
+  even with a 64-character random password.</div>
+                    </div>
+                    <div class="code-card" style="border-color:var(--success-border);">
+                        <div class="code-head" style="color:#6ee7b7;">WPA3-SAE (Dragonfly Handshake)</div>
+                        <div class="code-pre" style="color:#d1fae5;">• Replaces PSK with Simultaneous Authentication
+  of Equals (SAE) providing Perfect Forward Secrecy.
+• Mandatory Protected Management Frames (PMF / 802.11w).
+• All modern WPA3 clients prevent key
+  reinstallation and nonce resets at the driver level.
+• Strong protection against offline brute-force and KRACK.</div>
+                    </div>
+                </div>`,
+            did: `
+                <div class="alert-banner alert-info" style="font-weight:500;line-height:1.65;">
+                    <strong>🛡️ Defense-in-Depth Lessons for Practice:</strong><br>
+                    1. <strong>Client patching comes before router patching:</strong> KRACK attacks the <em>client</em> (laptop, smartphone, IoT device). A patched laptop is safe on an unpatched router, whereas an unpatched phone remains vulnerable.<br>
+                    2. <strong>HTTPS / TLS 1.3 with HSTS:</strong> Even if the Wi-Fi encryption layer is completely broken (KRACK or All-Zero Key), application data remains encrypted by TLS. HSTS prevents the attacker from performing an HTTP downgrade (SSLStrip).<br>
+                    3. <strong>VPN on untrusted networks:</strong> Adds an additional encrypted tunnel on top of the Wi-Fi layer.
+                </div>`
+        };
+
+        /* =========================================================
+           3. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",       // 'vulnerable' | 'strongpw' | 'safe'
+            scenario: "ccmp",         // 'ccmp' | 'allzero' | 'xorlab'
+            codeSubtab: "c",
+            // Scenario 1 (CCMP)
+            ccmpStep: 0,
+            blockMsg4: true,
+            ptk: "",
+            ptkInstalled: false,
+            pn: 0,
+            replayCounter: 0,
+            anonce: "",
+            frame1: null,
+            frame2: null,
+            apReceived: [],
+            nonceReuseCount: 0,
+            // Scenario 2 (All-Zero)
+            azStep: 0,
+            azRamPtk: "",
+            azDriverPtk: "",
+            azPtkInstalled: false,
+            azIntercepted: false,
+            azInjected: false,
+            // Scenario 3 (XOR Lab)
+            xlReuse: true,
+            xlPreset: "http",
+            // Logs
+            logs: []
+        };
+
+        /* =========================================================
+           4. INITIALIZATION & MODE SWITCHING
+           ========================================================= */
+        function init() {
+            setMode("vulnerable");
+            switchScenario("ccmp");
+            loadXorPreset("http");
+            renderCodeSubtab();
+            renderCcmpTimeline();
+            renderStateMachine();
+        }
+
+        function getActivePassword() {
+            return state.mode === "strongpw" ? STRONG_PW : WEAK_PW;
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "strongpw", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable — WPA2 Unpatched):</strong> Client reinstalls PTK on every Msg 3 → <code>TX Nonce (PN)</code> resets to <code>1</code> (and in Scenario 2 the All-Zero Key bug triggers).";
+                pill.className = "mode-pill pill-danger";
+                pill.textContent = "WPA2 UNPATCHED: NONCE RESET";
+            } else if (mode === "strongpw") {
+                desc.innerHTML = "<strong>Mode 2 (Half Fix — 64-char Random Password):</strong> The Wi-Fi password is now extremely strong, yet <strong>KRACK still succeeds 100%!</strong> The attacker never cracks the password.";
+                pill.className = "mode-pill pill-warning";
+                pill.textContent = "HALF FIX: 64-CHAR PW DOES NOT HELP";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (Secure — Patched Client / WPA3):</strong> Client checks <code>ptk_installed</code>. On retransmitted Msg 3, PTK is <strong>not</strong> reinstalled and <code>PN</code> increments safely (1 → 2 → 3).";
+                pill.className = "mode-pill pill-success";
+                pill.textContent = "PATCHED: ptk_installed CHECK";
+            }
+
+            addLog("info", "MODE", `Security mode changed to: ${mode === 'vulnerable' ? 'Vulnerable' : mode === 'strongpw' ? 'Strong 64-char Password' : 'Secure (Patched / WPA3)'}.`);
+            renderStateMachine();
+        }
+
+        function switchScenario(scen) {
+            state.scenario = scen;
+            ["ccmp", "allzero", "xorlab"].forEach(s => {
+                document.getElementById("scen-btn-" + s).classList.toggle("active", s === scen);
+                document.getElementById("scen-" + s).classList.toggle("active", s === scen);
+            });
+            if (scen === "xorlab") renderXorLab();
+        }
+
+        function switchBottomTab(tab) {
+            ["trace", "state", "code"].forEach(t => {
+                document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+                document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function switchCodeSubtab(sub) {
+            state.codeSubtab = sub;
+            ["c", "proto", "did"].forEach(s => {
+                document.getElementById("sub-btn-" + s).classList.toggle("active", s === sub);
+            });
+            renderCodeSubtab();
+        }
+
+        function renderCodeSubtab() {
+            document.getElementById("code-subtab-body").innerHTML = MITIGATION_TABS[state.codeSubtab];
+        }
+
+        function resetLab() {
+            state.ccmpStep = 0;
+            state.ptk = "";
+            state.ptkInstalled = false;
+            state.pn = 0;
+            state.replayCounter = 0;
+            state.anonce = "";
+            state.frame1 = null;
+            state.frame2 = null;
+            state.apReceived = [];
+            state.nonceReuseCount = 0;
+
+            state.azStep = 0;
+            state.azRamPtk = "";
+            state.azDriverPtk = "";
+            state.azPtkInstalled = false;
+            state.azIntercepted = false;
+            state.azInjected = false;
+
+            state.logs = [];
+            addLog("info", "RESET", "Full lab state, handshakes, nonces, and captured frames have been reset.");
+
+            renderCcmpUI();
+            renderAllZeroUI();
+            renderStateMachine();
+            showToast("🔄 KRACK Security Lab has been reset.");
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2500);
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        function addLog(level, tag, text) {
+            const time = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            state.logs.unshift({ time, level, tag, text });
+            const el = document.getElementById("trace-log-list");
+            el.innerHTML = state.logs.slice(0, 30).map(l => `
+                <div class="log-item ${l.level}">
+                    <span class="log-badge">${esc(l.tag)}</span>
+                    <span style="color:var(--text-dim);font-family:var(--font-mono);font-size:0.72rem;">${l.time}</span>
+                    <span>${esc(l.text)}</span>
+                </div>
+            `).join("");
+        }
+
+        /* =========================================================
+           5. SCENARIO 1: WPA2 4-WAY HANDSHAKE (CCMP NONCE RESET)
+           ========================================================= */
+        function onToggleBlockM4() {
+            state.blockMsg4 = document.getElementById("ccmp-block-m4").checked;
+            addLog("warning", "MITM", `Block Message 4 is now ${state.blockMsg4 ? "ON (MitM trap active)" : "OFF (normal handshake)"}.`);
+        }
+
+        function stepCcmp() {
+            if (state.ccmpStep >= 7) {
+                showToast("All 7 steps completed. Click Reset Lab to start again.");
+                return;
+            }
+            state.ccmpStep++;
+            const s = state.ccmpStep;
+
+            if (s === 1) {
+                state.anonce = pseudoHashHex("ANONCE_" + Date.now(), 6);
+                state.replayCounter = 1;
+                addLog("info", "MSG 1", `AP → Client: Message 1 (ANonce=${state.anonce}, Replay Counter=1).`);
+            } else if (s === 2) {
+                const pmk = pseudoHashHex("PMK_" + getActivePassword(), 16);
+                state.ptk = pseudoHashHex("PTK_" + pmk + "_" + state.anonce, 16);
+                addLog("info", "MSG 2", `Client → AP: Message 2 (SNonce + MIC). Both parties derive the PTK.`);
+            } else if (s === 3) {
+                state.replayCounter = 2;
+                state.ptkInstalled = true;
+                state.pn = 1;
+                addLog("success", "MSG 3", `AP → Client: Message 3 (Install PTK, Replay=2). Client installs PTK and sets TX Nonce PN = 1.`);
+            } else if (s === 4) {
+                if (state.blockMsg4) {
+                    addLog("danger", "MITM", `Client → AP: Message 4 BLOCKED by MitM! AP receives no acknowledgment.`);
+                } else {
+                    addLog("success", "MSG 4", `Client → AP: Message 4 arrived normally. Handshake complete.`);
+                }
+            } else if (s === 5) {
+                sendCcmpData(1, true);
+                return;
+            } else if (s === 6) {
+                if (!state.blockMsg4) {
+                    addLog("success", "AP", `AP already received Msg 4 and does not retransmit Msg 3.`);
+                } else {
+                    state.replayCounter = 3;
+                    if (state.mode === "safe") {
+                        addLog("success", "PATCH", `AP retransmits Msg 3 (Replay=3). Patched client sees ptk_installed=true → Skips reinstall! PN safely stays at ${state.pn}.`);
+                    } else {
+                        state.pn = 1; // NONCE RESET!
+                        addLog("danger", "KRACK!", `AP retransmits Msg 3 (Replay=3). Vulnerable client reinstalls PTK and RESETS TX Nonce (PN) back to 1!`);
+                        triggerPnFlash();
+                    }
+                }
+            } else if (s === 7) {
+                sendCcmpData(2, true);
+                return;
+            }
+
+            renderCcmpUI();
+            renderStateMachine();
+        }
+
+        function sendCcmpData(which, fromStep = false) {
+            if (!state.ptkInstalled) return;
+            const usedPn = state.pn;
+            const plaintext = which === 1 ? P1_DEFAULT : P2_DEFAULT;
+            const pBytes = strToBytes(plaintext);
+            const ksBytes = generateKeystreamBytes(state.ptk, usedPn, pBytes.length);
+            const cBytes = xorBytes(pBytes, ksBytes);
+
+            const frameObj = { num: which, pn: usedPn, plaintext, pBytes, ksBytes, cBytes };
+            if (which === 1) {
+                state.frame1 = frameObj;
+                if (!fromStep && state.ccmpStep < 5) state.ccmpStep = 5;
+            } else {
+                state.frame2 = frameObj;
+                if (!fromStep && state.ccmpStep < 7) state.ccmpStep = 7;
+            }
+
+            state.apReceived.unshift({ num: which, pn: usedPn, text: plaintext });
+            state.pn++; // Increment PN after sending
+
+            if (state.frame1 && state.frame2 && state.frame1.pn === state.frame2.pn) {
+                state.nonceReuseCount++;
+                addLog("danger", "XOR CRACK", `Frame #2 sent with REUSED Nonce PN=${usedPn}! MitM decrypts P2 via C1 ⊕ P1 ⊕ C2!`);
+            } else {
+                addLog("info", `FRAME #${which}`, `Client sent encrypted Frame #${which} with PN=${usedPn}. MitM captured ciphertext C${which}.`);
+            }
+
+            renderCcmpUI();
+            renderStateMachine();
+        }
+
+        function runFullCcmp() {
+            state.ccmpStep = 0;
+            state.frame1 = null;
+            state.frame2 = null;
+            state.apReceived = [];
+            state.ptkInstalled = false;
+            state.pn = 0;
+            state.blockMsg4 = true;
+            document.getElementById("ccmp-block-m4").checked = true;
+
+            for (let i = 0; i < 7; i++) stepCcmp();
+        }
+
+        function triggerPnFlash() {
+            const box = document.getElementById("ccmp-pn-box");
+            box.classList.remove("pn-flash");
+            void box.offsetWidth;
+            box.classList.add("pn-flash");
+        }
+
+        function renderCcmpTimeline() {
+            const el = document.getElementById("ccmp-timeline");
+            el.innerHTML = TIMELINE_DEF.map((t, idx) => {
+                const stepNum = idx + 1;
+                let cls = "";
+                if (stepNum < state.ccmpStep) cls = "done";
+                else if (stepNum === state.ccmpStep) cls = "active-step";
+
+                if (stepNum === 4 && state.ccmpStep >= 4 && state.blockMsg4) cls = "mitm-hit";
+                if (stepNum === 6 && state.ccmpStep >= 6 && state.blockMsg4) {
+                    cls = state.mode === "safe" ? "safe-block" : "mitm-hit";
+                }
+                if (stepNum === 7 && state.frame1 && state.frame2) {
+                    cls = state.frame1.pn === state.frame2.pn ? "mitm-hit" : "safe-block";
+                }
+
+                return `
+                    <div class="tl-step ${cls}">
+                        <div class="tl-num">${t.num}</div>
+                        <div class="tl-title">${t.title}</div>
+                        <div class="tl-sub">${t.sub}</div>
+                    </div>`;
+            }).join("");
+        }
+
+        function renderCcmpUI() {
+            renderCcmpTimeline();
+
+            document.getElementById("ccmp-client-ptk-set").textContent = state.ptkInstalled ? "Yes (true)" : "No (false)";
+            document.getElementById("ccmp-client-ptk-set").style.color = state.ptkInstalled ? "#4ade80" : "var(--text-dim)";
+            document.getElementById("ccmp-client-pn").textContent = state.pn;
+            document.getElementById("ccmp-client-ptk").textContent = state.ptk || "Not yet derived";
+            document.getElementById("ccmp-client-ptk").style.color = state.ptk ? "var(--cyan)" : "var(--text-dim)";
+
+            document.getElementById("btn-send-p1").disabled = !state.ptkInstalled;
+            document.getElementById("btn-send-p2").disabled = !state.ptkInstalled;
+
+            document.getElementById("ccmp-ap-anonce").textContent = state.anonce || "-";
+            document.getElementById("ccmp-ap-rc").textContent = state.replayCounter;
+
+            const apStat = document.getElementById("ccmp-ap-status");
+            if (state.ccmpStep === 0) {
+                apStat.className = "alert-banner alert-info";
+                apStat.textContent = "AP waiting for Client connection...";
+            } else if (state.ccmpStep === 4 && state.blockMsg4) {
+                apStat.className = "alert-banner alert-warning";
+                apStat.textContent = "⏳ Timeout: No Msg 4 received → AP is ready to retransmit Msg 3!";
+            } else if (state.ccmpStep >= 6 && state.blockMsg4) {
+                apStat.className = "alert-banner alert-warning";
+                apStat.textContent = "🔁 AP retransmitted Msg 3 (Replay Counter = 3).";
+            } else {
+                apStat.className = "alert-banner alert-success";
+                apStat.textContent = "✅ Handshake active with Client.";
+            }
+
+            const apRec = document.getElementById("ccmp-ap-received");
+            apRec.innerHTML = state.apReceived.length === 0
+                ? "No messages received yet."
+                : state.apReceived.map(r => `<div style="margin-bottom:4px;color:#d1fae5;">[PN=${r.pn}] ${esc(r.text)}</div>`).join("");
+
+            // MitM Capture Overview
+            const reuseAlert = document.getElementById("ccmp-reuse-alert");
+            const reuseDetected = state.frame1 && state.frame2 && state.frame1.pn === state.frame2.pn;
+
+            if (reuseDetected) {
+                reuseAlert.className = "alert-banner alert-danger";
+                reuseAlert.innerHTML = `🚨 NONCE REUSE DETECTED (PN=${state.frame1.pn} == PN=${state.frame2.pn})! Keystream is identical → XOR decryption succeeded!`;
+            } else if (state.frame1 && state.frame2 && state.frame1.pn !== state.frame2.pn) {
+                reuseAlert.className = "alert-banner alert-success";
+                reuseAlert.innerHTML = `🛡️ NO NONCE REUSE (PN=${state.frame1.pn} ≠ PN=${state.frame2.pn}). Patched client blocked KRACK!`;
+            } else if (state.ccmpStep >= 4 && state.blockMsg4) {
+                reuseAlert.className = "alert-banner alert-warning";
+                reuseAlert.textContent = "🛑 Message 4 blocked! Let the Client send Frame #1 and wait for the AP's retransmitted Msg 3.";
+            } else {
+                reuseAlert.className = "alert-banner alert-info";
+                reuseAlert.innerHTML = "Click <strong>▶ Next Handshake Step</strong> or <strong>⚡ Run Full KRACK Attack</strong>.";
+            }
+
+            const framesEl = document.getElementById("ccmp-captured-frames");
+            const frames = [state.frame1, state.frame2].filter(Boolean);
+            if (frames.length === 0) {
+                framesEl.innerHTML = `<div style="font-size:0.76rem;color:var(--text-dim);padding:8px;border:1px dashed var(--border);border-radius:8px;text-align:center;">No data frames intercepted yet.</div>`;
+            } else {
+                framesEl.innerHTML = frames.map(f => `
+                    <div class="frame-card ${reuseDetected ? 'reuse' : ''}">
+                        <div><strong style="color:var(--cyan);">Frame #${f.num}</strong> — <strong style="color:${reuseDetected ? '#fca5a5' : '#6ee7b7'};">PN = ${f.pn}</strong></div>
+                        <div style="color:var(--text-muted);margin-top:2px;">C${f.num} (hex): ${bytesToHex(f.cBytes, 14)}</div>
+                    </div>
+                `).join("");
+            }
+
+            renderCcmpXorVisualizer();
+        }
+
+        function renderCcmpXorVisualizer() {
+            const el = document.getElementById("ccmp-xor-visualizer");
+            if (!state.frame1 || !state.frame2) {
+                el.innerHTML = `<span style="color:var(--text-muted);">Once Frame #1 (known plaintext) and Frame #2 (secret text) are intercepted, the live byte-by-byte XOR calculation will appear here.</span>`;
+                return;
+            }
+
+            const f1 = state.frame1;
+            const f2 = state.frame2;
+            const ksDerived = xorBytes(f1.cBytes, f1.pBytes); // C1 XOR P1
+            const p2Cracked = xorBytes(f2.cBytes, ksDerived); // C2 XOR KS_derived
+            const isCracked = f1.pn === f2.pn;
+
+            el.innerHTML = `
+                <div class="xor-grid">
+                    <div class="xor-box">
+                        <div><strong>Frame #1 (Known, PN = ${f1.pn}):</strong></div>
+                        <div>P1: <span class="hex-amber">${esc(f1.plaintext)}</span></div>
+                        <div>KS(PTK, PN=${f1.pn}): <span class="hex-cyan">${bytesToHex(f1.ksBytes, 14)}</span></div>
+                        <div>C1 = P1 ⊕ KS1: <span class="hex-dim">${bytesToHex(f1.cBytes, 14)}</span></div>
+                    </div>
+                    <div class="xor-box">
+                        <div><strong>Frame #2 (Secret, PN = ${f2.pn}):</strong></div>
+                        <div>P2: <span class="hex-dim">[Unknown to attacker]</span></div>
+                        <div>KS(PTK, PN=${f2.pn}): <span class="${isCracked ? 'hex-red' : 'hex-green'}">${bytesToHex(f2.ksBytes, 14)}</span></div>
+                        <div>C2 = P2 ⊕ KS2: <span class="hex-dim">${bytesToHex(f2.cBytes, 14)}</span></div>
+                    </div>
+                </div>
+                <div class="xor-result-box ${isCracked ? 'cracked' : 'protected'}">
+                    <div style="margin-bottom:6px;">
+                        <strong>Attacker calculation:</strong> <code>KS_derived = C1 ⊕ P1</code> → <code>P2_cracked = C2 ⊕ KS_derived</code>
+                    </div>
+                    ${isCracked
+                        ? `<div class="hex-red">🔓 KRACK SUCCEEDED (PN=${f1.pn} == PN=${f2.pn}) — Recovered Secret Plaintext:</div>
+                           <div class="hex-green" style="font-size:1rem;margin-top:4px;">"${esc(bytesToPrintable(p2Cracked))}"</div>`
+                        : `<div class="hex-green">🛡️ XOR ATTACK FAILED (PN=${f1.pn} ≠ PN=${f2.pn}) — Keystreams are completely different!</div>
+                           <div class="hex-dim" style="margin-top:4px;">Result (unreadable garbage bytes): ${bytesToHex(p2Cracked, 18)} → "${esc(bytesToPrintable(p2Cracked))}"</div>`
+                    }
+                </div>`;
+        }
+
+        /* =========================================================
+           6. SCENARIO 2: ALL-ZERO KEY BUG (CVE-2017-13082)
+           ========================================================= */
+        function stepAllZero() {
+            if (state.azStep >= 4) {
+                showToast("All-Zero scenario completed. Click Reset Lab to start again.");
+                return;
+            }
+            state.azStep++;
+            const realPtk = pseudoHashHex("AZ_PTK_" + getActivePassword(), 16);
+
+            if (state.azStep === 1) {
+                state.azRamPtk = realPtk;
+                state.azDriverPtk = realPtk;
+                state.azPtkInstalled = true;
+                addLog("info", "ALL-ZERO", `Step 1: First Msg 3 received. Client installs real PTK (${realPtk.slice(0, 14)}...) in driver.`);
+            } else if (state.azStep === 2) {
+                state.azRamPtk = ALL_ZERO_KEY;
+                addLog("warning", "RAM WIPE", `Step 2: Client wipes temporary PTK from RAM buffer (os_memset → 00:00:...). MitM blocks Msg 4!`);
+            } else if (state.azStep === 3) {
+                if (state.mode === "safe") {
+                    addLog("success", "PATCH", `Step 3: AP retransmits Msg 3. Patched client refuses reinstall! Real PTK remains active in driver.`);
+                } else {
+                    state.azDriverPtk = ALL_ZERO_KEY;
+                    addLog("danger", "CVE-2017-13082", `Step 3: AP retransmits Msg 3. Vulnerable wpa_supplicant installs wiped RAM buffer: PTK = 00:00:00:... (ALL-ZERO KEY)!`);
+                }
+            } else if (state.azStep === 4) {
+                state.azIntercepted = true;
+                if (state.mode === "safe") {
+                    addLog("success", "SAFE", `Step 4: MitM tries to decrypt packet with All-Zero Key → Failed! Real PTK is still active.`);
+                } else {
+                    addLog("danger", "PWNED", `Step 4: MitM directly decrypts traffic with All-Zero Key (no known plaintext P1 required)!`);
+                }
+            }
+
+            renderAllZeroUI();
+            renderStateMachine();
+        }
+
+        function runFullAllZero() {
+            state.azStep = 0;
+            state.azIntercepted = false;
+            state.azInjected = false;
+            for (let i = 0; i < 4; i++) stepAllZero();
+        }
+
+        function injectAllZeroPacket() {
+            state.azInjected = true;
+            addLog("danger", "INJECT", `MitM encrypted and injected a forged HTTP 302 Redirect to https://phishing-bank.evil using the All-Zero Key!`);
+            renderAllZeroUI();
+        }
+
+        function renderAllZeroUI() {
+            document.getElementById("az-ram-buf").textContent = state.azRamPtk || "Still empty";
+            document.getElementById("az-ram-buf").style.color = state.azRamPtk === ALL_ZERO_KEY ? "#fcd34d" : "var(--cyan)";
+
+            const isAllZeroActive = state.azDriverPtk === ALL_ZERO_KEY;
+            document.getElementById("az-driver-ptk").textContent = state.azDriverPtk || "No key";
+            document.getElementById("az-driver-ptk").style.color = isAllZeroActive ? "#fca5a5" : (state.azDriverPtk ? "#4ade80" : "var(--text-dim)");
+            document.getElementById("az-ptk-box").className = "kv-box " + (isAllZeroActive ? "pn-flash" : "");
+
+            const cAlert = document.getElementById("az-client-alert");
+            const mStat = document.getElementById("az-mitm-status");
+            const decBox = document.getElementById("az-decrypted-box");
+            const apStat = document.getElementById("az-ap-status");
+
+            if (state.azStep === 0) {
+                cAlert.className = "alert-banner alert-info";
+                cAlert.innerHTML = "Ready for 4-Way Handshake. Click <strong>▶ Next Step</strong>.";
+                mStat.className = "alert-banner alert-info";
+                mStat.textContent = "Waiting for Msg 3/4...";
+                decBox.innerHTML = "Waiting for encrypted traffic...";
+                apStat.className = "alert-banner alert-info";
+                apStat.textContent = "AP waiting for connection...";
+            } else if (isAllZeroActive) {
+                cAlert.className = "alert-banner alert-danger";
+                cAlert.textContent = "🚨 CRITICAL BUG: Client is now using PTK = 00:00:00:... (All-Zero Key)!";
+                mStat.className = "alert-banner alert-danger";
+                mStat.textContent = "🔓 MitM knows the key (all zeros)! No known plaintext needed!";
+                apStat.className = "alert-banner alert-warning";
+                apStat.textContent = "AP retransmitted Msg 3 after missing Msg 4.";
+                if (state.azIntercepted) {
+                    decBox.innerHTML = `<div class="hex-red">Directly decrypted with PTK = 00:00:...:</div><div class="hex-green" style="margin-top:4px;">POST /login HTTP/1.1\nuser=student&amp;pass=Secret2026!</div>`;
+                }
+            } else if (state.azStep >= 3 && state.mode === "safe") {
+                cAlert.className = "alert-banner alert-success";
+                cAlert.textContent = "🛡️ Patched client refused reinstall! Real PTK remained safely active.";
+                mStat.className = "alert-banner alert-success";
+                mStat.textContent = "🛡️ Attack failed: All-Zero Key was not installed.";
+                decBox.innerHTML = `<div class="hex-green">Decryption with 00:00:... failed (unreadable ciphertext).</div>`;
+                apStat.className = "alert-banner alert-success";
+                apStat.textContent = "AP received Msg 4 and handshake completed safely.";
+            } else {
+                cAlert.className = "alert-banner alert-warning";
+                cAlert.textContent = state.azStep === 1 ? "Real PTK installed in driver." : "RAM buffer wiped to 00:00:... — Msg 4 blocked by MitM!";
+                apStat.className = "alert-banner alert-warning";
+                apStat.textContent = "AP waiting for Msg 4 (timeout imminent)...";
+            }
+
+            document.getElementById("btn-az-inject").disabled = !(isAllZeroActive && state.azIntercepted);
+
+            const injView = document.getElementById("az-injected-view");
+            if (state.azInjected) {
+                injView.innerHTML = `<div class="hex-red">💉 FORGED PACKET ACCEPTED BY VICTIM:</div><div style="color:#fde68a;margin-top:4px;">HTTP/1.1 302 Found\nLocation: http://phishing-campus.evil/login\nSet-Cookie: hijack=1</div>`;
+            } else {
+                injView.textContent = "No forged packets injected yet.";
+            }
+        }
+
+        /* =========================================================
+           7. SCENARIO 3: LIVE XOR LAB & TRAFFIC IMPACT
+           ========================================================= */
+        function loadXorPreset(key) {
+            state.xlPreset = key;
+            ["http", "https", "sslstrip"].forEach(k => {
+                document.getElementById("xl-preset-" + k).classList.toggle("active", k === key);
+            });
+
+            const p1 = document.getElementById("xl-p1");
+            const p2 = document.getElementById("xl-p2");
+
+            if (key === "http") {
+                p1.value = "GET /dashboard HTTP/1.1 Host: uni.edu";
+                p2.value = "Authorization: Basic YWRtaW46c2VjcmV0";
+            } else if (key === "https") {
+                p1.value = "17 03 03 00 2a [TLS 1.3 Record #1]";
+                p2.value = "17 03 03 00 2a [9f 8a 7c 4e 1b 02 a9]";
+            } else {
+                p1.value = "GET / HTTP/1.1 Host: mybank.com      ";
+                p2.value = "POST /login user=john&pass=Welcome12!";
+            }
+            renderXorLab();
+        }
+
+        function setXorLabReuse(reuse) {
+            state.xlReuse = reuse;
+            document.getElementById("btn-xl-same").classList.toggle("active", reuse);
+            document.getElementById("btn-xl-diff").classList.toggle("active", !reuse);
+            renderXorLab();
+        }
+
+        function renderXorLab() {
+            const p1Str = document.getElementById("xl-p1").value || " ";
+            const p2Str = document.getElementById("xl-p2").value || " ";
+            const len = Math.max(p1Str.length, p2Str.length);
+            const p1Pad = p1Str.padEnd(len, " ");
+            const p2Pad = p2Str.padEnd(len, " ");
+
+            const pn1 = 1;
+            const pn2 = state.xlReuse ? 1 : 2;
+            const demoPtk = pseudoHashHex("XORLAB_PTK_" + getActivePassword(), 16);
+
+            const p1B = strToBytes(p1Pad);
+            const p2B = strToBytes(p2Pad);
+            const ks1 = generateKeystreamBytes(demoPtk, pn1, len);
+            const ks2 = generateKeystreamBytes(demoPtk, pn2, len);
+            const c1 = xorBytes(p1B, ks1);
+            const c2 = xorBytes(p2B, ks2);
+
+            const derivedKs = xorBytes(c1, p1B);
+            const crackedP2 = xorBytes(c2, derivedKs);
+
+            document.getElementById("xl-pn-label").textContent = state.xlReuse
+                ? "PN1 = 1, PN2 = 1 (Nonce Reuse — KRACK Vulnerable!)"
+                : "PN1 = 1, PN2 = 2 (Unique Nonces — Patched Client)";
+            document.getElementById("xl-pn-label").style.color = state.xlReuse ? "#fca5a5" : "#6ee7b7";
+
+            const exp = document.getElementById("xl-explanation");
+            if (state.xlPreset === "http") {
+                exp.className = "alert-banner " + (state.xlReuse ? "alert-danger" : "alert-success");
+                exp.textContent = state.xlReuse
+                    ? "⚠️ Unencrypted HTTP: Once the Wi-Fi layer is broken by KRACK, the entire password/token is exposed in plaintext!"
+                    : "🛡️ With unique nonces (PN1 ≠ PN2), even HTTP traffic stays securely encrypted at the Wi-Fi layer.";
+            } else if (state.xlPreset === "https") {
+                exp.className = "alert-banner alert-info";
+                exp.textContent = "🛡️ Defense-in-Depth (HTTPS / TLS 1.3 + HSTS): Even if KRACK decrypts the Wi-Fi layer, the attacker only sees unreadable TLS ciphertext (17 03 03 ...).";
+            } else {
+                exp.className = "alert-banner alert-warning";
+                exp.textContent = "⚠️ SSLStrip without HSTS: If the user visits http:// first and the site lacks HSTS, a KRACK attacker can block the redirect to HTTPS and intercept the login over HTTP!";
+            }
+
+            document.getElementById("xl-output").innerHTML = `
+                <div class="xor-grid" style="margin-top:0;">
+                    <div class="xor-box">
+                        <div><strong>C1 (PN=${pn1}):</strong> <span class="hex-cyan">${bytesToHex(c1, 18)}</span></div>
+                        <div><strong>KS1:</strong> <span class="hex-amber">${bytesToHex(ks1, 18)}</span></div>
+                    </div>
+                    <div class="xor-box">
+                        <div><strong>C2 (PN=${pn2}):</strong> <span class="hex-cyan">${bytesToHex(c2, 18)}</span></div>
+                        <div><strong>KS2:</strong> <span class="${state.xlReuse ? 'hex-red' : 'hex-green'}">${bytesToHex(ks2, 18)}</span></div>
+                    </div>
+                </div>
+                <div class="xor-result-box ${state.xlReuse ? 'cracked' : 'protected'}">
+                    <div><strong>Decrypted result (C2 ⊕ (C1 ⊕ P1)):</strong></div>
+                    <div style="margin-top:5px;font-size:0.95rem;" class="${state.xlReuse ? 'hex-green' : 'hex-dim'}">
+                        "${esc(bytesToPrintable(crackedP2))}"
+                    </div>
+                    <div style="margin-top:4px;font-size:0.74rem;" class="hex-dim">
+                        Hex: ${bytesToHex(crackedP2, 24)}
+                    </div>
+                </div>`;
+        }
+
+        /* =========================================================
+           8. STATE MACHINE & KEY MEMORY INSPECTOR
+           ========================================================= */
+        function renderStateMachine() {
+            const pw = getActivePassword();
+            document.getElementById("st-wifi-pw").textContent = pw;
+            document.getElementById("st-pmk").textContent = pseudoHashHex("PMK_" + pw, 16);
+
+            const activePtk = state.scenario === "allzero" ? (state.azDriverPtk || "Not yet installed") : (state.ptk || "Not yet installed");
+            document.getElementById("st-ptk").textContent = activePtk;
+            document.getElementById("st-ptk").style.color = activePtk === ALL_ZERO_KEY ? "#fca5a5" : "var(--cyan)";
+
+            const flag = state.scenario === "allzero" ? state.azPtkInstalled : state.ptkInstalled;
+            document.getElementById("st-ptk-flag").textContent = flag ? "true" : "false";
+            document.getElementById("st-ptk-flag").style.color = flag ? "#4ade80" : "var(--text-dim)";
+
+            document.getElementById("st-pn").textContent = state.pn;
+            document.getElementById("st-rc").textContent = state.replayCounter;
+            document.getElementById("st-reuse-count").textContent = state.nonceReuseCount;
+            document.getElementById("st-reuse-count").style.color = state.nonceReuseCount > 0 ? "#fca5a5" : "#4ade80";
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

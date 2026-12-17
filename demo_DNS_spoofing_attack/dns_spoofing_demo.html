@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DNS Spoofing &amp; Defense-in-Depth Lab — Interactive Security Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (100% OFFLINE, NO CDNS)
+           ========================================================= */
+        :root {
+            --bg-app: #0f172a;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0b1120;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --cyan: #38bdf8;
+            --cyan-bg: rgba(56, 189, 248, 0.14);
+            --cyan-border: rgba(56, 189, 248, 0.45);
+            --green: #22c55e;
+            --green-bg: rgba(34, 197, 94, 0.14);
+            --green-border: rgba(34, 197, 94, 0.5);
+            --red: #ef4444;
+            --red-bg: rgba(239, 68, 68, 0.15);
+            --red-border: rgba(239, 68, 68, 0.52);
+            --amber: #f59e0b;
+            --amber-bg: rgba(245, 158, 11, 0.15);
+            --amber-border: rgba(245, 158, 11, 0.52);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           SANDBOX DISCLAIMER & TOP BAR
+           ========================================================= */
+        .sandbox-strip {
+            background: rgba(56, 189, 248, 0.11);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+            padding: 6px 20px;
+            text-align: center;
+            font-size: 0.77rem;
+            color: #bae6fd;
+            font-weight: 600;
+        }
+
+        .topbar {
+            background: #0b1120;
+            border-bottom: 1px solid var(--border);
+            padding: 13px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        .topbar-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(34, 197, 94, 0.22));
+            border: 1px solid var(--cyan-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--cyan);
+            flex-shrink: 0;
+        }
+
+        .brand h1 { font-size: 1.14rem; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+        .brand p { font-size: 0.77rem; color: var(--text-muted); }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: var(--radius-sm);
+            padding: 7px 11px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+        .btn-mode-vuln.active { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.4); }
+        .btn-mode-tls.active { background: #d97706; color: #fff; box-shadow: 0 2px 10px rgba(217, 119, 6, 0.4); }
+        .btn-mode-safe.active { background: #16a34a; color: #fff; box-shadow: 0 2px 10px rgba(22, 163, 74, 0.4); }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-reset:hover { background: #29384e; border-color: #475569; }
+
+        .mode-banner {
+            background: #131d31;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.81rem;
+        }
+
+        .mode-banner-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            white-space: nowrap;
+        }
+        .pill-red { background: var(--red-bg); color: #fca5a5; border: 1px solid var(--red-border); }
+        .pill-amber { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-border); }
+        .pill-green { background: var(--green-bg); color: #86efac; border: 1px solid var(--green-border); }
+        .pill-cyan { background: var(--cyan-bg); color: #bae6fd; border: 1px solid var(--cyan-border); }
+
+        /* =========================================================
+           MAIN LAYOUT
+           ========================================================= */
+        .container {
+            max-width: 1540px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .top-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.92fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+        @media (max-width: 1120px) {
+            .top-grid { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel-header {
+            padding: 11px 16px;
+            background: rgba(30, 41, 59, 0.78);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .panel-title { font-size: 0.92rem; font-weight: 800; color: #fff; }
+        .panel-body { padding: 15px; display: flex; flex-direction: column; gap: 13px; flex: 1; }
+
+        /* =========================================================
+           INTERACTIVE NETWORK TOPOLOGY (SVG + 4 NODES)
+           ========================================================= */
+        .topology-stage {
+            position: relative;
+            background: radial-gradient(circle at 50% 45%, #162238 0%, #0b1120 78%);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 24px 16px;
+            min-height: 365px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: auto auto;
+            gap: 36px 18px;
+            align-items: center;
+            justify-items: center;
+            overflow: hidden;
+        }
+
+        @media (max-width: 680px) {
+            .topology-stage {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto auto;
+                gap: 22px 12px;
+                padding: 16px 10px;
+            }
+        }
+
+        #topology-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #packet-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .net-node {
+            position: relative;
+            z-index: 5;
+            width: 100%;
+            max-width: 225px;
+            background: #131e33;
+            border: 1.5px solid var(--border);
+            border-radius: 11px;
+            padding: 11px 12px;
+            text-align: center;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .net-node.node-client   { grid-column: 1; grid-row: 1 / span 2; border-color: rgba(56, 189, 248, 0.5); }
+        .net-node.node-resolver { grid-column: 2; grid-row: 1; border-color: rgba(148, 163, 184, 0.55); background: #18253d; }
+        .net-node.node-auth     { grid-column: 3; grid-row: 1; border-color: rgba(34, 197, 94, 0.5); }
+        .net-node.node-rogue    { grid-column: 2 / span 2; grid-row: 2; max-width: 260px; border-color: rgba(239, 68, 68, 0.45); }
+
+        @media (max-width: 680px) {
+            .net-node.node-client   { grid-column: 1; grid-row: 1; }
+            .net-node.node-resolver { grid-column: 2; grid-row: 1; }
+            .net-node.node-auth     { grid-column: 1; grid-row: 2; }
+            .net-node.node-rogue    { grid-column: 2; grid-row: 2; max-width: 225px; }
+        }
+
+        .net-node.poisoned {
+            border-color: var(--red);
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28), 0 6px 20px rgba(239, 68, 68, 0.25);
+        }
+
+        .net-node.tls-blocked {
+            border-color: var(--amber);
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
+        }
+
+        .net-node.safe-active {
+            border-color: var(--green);
+            box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+        }
+
+        .node-icon { font-size: 1.45rem; line-height: 1.1; margin-bottom: 4px; }
+        .node-name { font-size: 0.82rem; font-weight: 800; color: #fff; }
+        .node-meta {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 3px;
+            line-height: 1.4;
+        }
+        .node-badge {
+            display: inline-block;
+            margin-top: 5px;
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: #cbd5e1;
+        }
+
+        .route-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+        }
+        .legend-items { display: flex; flex-wrap: wrap; gap: 12px; }
+        .legend-dot { display: inline-flex; align-items: center; gap: 6px; }
+        .dot-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+        /* Animated packet */
+        .packet-chip {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+            border: 1.5px solid #fff;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .pkt-dns   { background: #0284c7; color: #fff; border-color: #7dd3fc; }
+        .pkt-dot   { background: #0d9488; color: #fff; border-color: #5eead4; }
+        .pkt-spoof { background: #dc2626; color: #fff; border-color: #fca5a5; }
+        .pkt-http  { background: #ef4444; color: #fff; border-color: #fecaca; }
+        .pkt-tls   { background: #d97706; color: #fff; border-color: #fde68a; }
+        .pkt-safe  { background: #16a34a; color: #fff; border-color: #86efac; }
+        .pkt-drop  { background: #991b1b; color: #fecaca; border-color: #ef4444; }
+
+        /* =========================================================
+           STEP CONTROLS
+           ========================================================= */
+        .step-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .step-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .step-title { font-size: 0.83rem; font-weight: 800; color: #fff; }
+        .step-desc { font-size: 0.76rem; color: var(--text-muted); }
+
+        .btn-step {
+            width: 100%;
+            padding: 9px 13px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+            color: #fff;
+        }
+        .btn-step:hover:not(:disabled) { filter: brightness(1.08); }
+        .btn-step:active:not(:disabled) { transform: scale(0.99); }
+        .btn-step:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .btn-cyan  { background: linear-gradient(135deg, #0284c7, #2563eb); }
+        .btn-red   { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+        .btn-green { background: linear-gradient(135deg, #16a34a, #0284c7); }
+
+        .preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
+        .preset-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 5px 9px;
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .preset-btn:hover { border-color: var(--cyan); color: #fff; }
+        .preset-btn.active { background: var(--cyan-bg); border-color: var(--cyan); color: #fff; }
+
+        .text-input {
+            width: 100%;
+            background: var(--bg-app);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 11px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            outline: none;
+        }
+        .text-input:focus { border-color: var(--cyan); }
+
+        /* =========================================================
+           PANEL A: LIVE DNS CACHE & DNSSEC CHAIN OF TRUST
+           ========================================================= */
+        .panel-a-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+            gap: 16px;
+        }
+        @media (max-width: 1024px) {
+            .panel-a-grid { grid-template-columns: 1fr; }
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.76rem;
+        }
+        .data-table th, .data-table td {
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            word-break: break-word;
+        }
+        .data-table th {
+            font-family: var(--font-sans);
+            font-size: 0.69rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            background: rgba(15, 23, 42, 0.8);
+        }
+
+        .row-poisoned {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fecaca;
+            animation: pulseRowRed 1.3s ease-in-out 2;
+        }
+        @keyframes pulseRowRed {
+            0%, 100% { background: rgba(239, 68, 68, 0.12); }
+            50% { background: rgba(239, 68, 68, 0.32); }
+        }
+
+        .status-tag {
+            display: inline-block;
+            font-family: var(--font-sans);
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .st-ok    { background: var(--green-bg); color: #86efac; border: 1px solid var(--green-border); }
+        .st-bad   { background: #dc2626; color: #fff; }
+        .st-amber { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-border); }
+        .st-cyan  { background: var(--cyan-bg); color: #bae6fd; border: 1px solid var(--cyan-border); }
+
+        /* DNSSEC Chain of Trust Bar */
+        .chain-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .chain-node {
+            flex: 1;
+            min-width: 130px;
+            background: var(--bg-input);
+            border: 1.5px solid var(--border);
+            border-radius: 9px;
+            padding: 10px;
+            text-align: center;
+            transition: all 0.25s ease;
+        }
+        .chain-node.chain-off { opacity: 0.6; border-style: dashed; }
+        .chain-node.chain-ok  { border-color: var(--green); background: var(--green-bg); }
+        .chain-node.chain-bad { border-color: var(--red); background: var(--red-bg); animation: pulseRowRed 1s ease-in-out 2; }
+        .chain-title { font-size: 0.78rem; font-weight: 800; color: #fff; }
+        .chain-sub { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+        .chain-arrow { color: var(--text-dim); font-weight: 800; font-size: 1rem; }
+
+        /* =========================================================
+           PANEL B: TABS (INSPECTOR, CODE, EXPLANATION)
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 12px;
+            gap: 4px;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 11px 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { color: #fff; }
+        .tab-btn.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+
+        .tab-content { display: none; padding: 16px; }
+        .tab-content.active { display: block; }
+
+        /* Tab 1: Wireshark + Detail + Browser/Rogue Server */
+        .inspector-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+            gap: 16px;
+        }
+        @media (max-width: 1080px) {
+            .inspector-grid { grid-template-columns: 1fr; }
+        }
+
+        .log-scroll {
+            max-height: 225px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--bg-input);
+        }
+
+        .pkt-row { cursor: pointer; transition: background 0.12s; }
+        .pkt-row:hover { background: rgba(56, 189, 248, 0.08); }
+        .pkt-row.selected { background: rgba(56, 189, 248, 0.18); }
+
+        .pkt-detail-box {
+            margin-top: 10px;
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            color: #cbd5e1;
+            min-height: 120px;
+        }
+
+        /* Browser Mockup & Rogue Server Log */
+        .browser-mock {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            background: #0b1120;
+            margin-bottom: 12px;
+        }
+        .browser-bar {
+            background: #1e293b;
+            padding: 8px 11px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .browser-dots { display: flex; gap: 5px; }
+        .browser-dots span { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+        .url-pill {
+            flex: 1;
+            background: #0f172a;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 9px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .browser-body {
+            padding: 13px;
+            min-height: 125px;
+            font-size: 0.8rem;
+        }
+        .chrome-error {
+            background: rgba(239, 68, 68, 0.13);
+            border: 1px solid var(--red-border);
+            border-radius: 8px;
+            padding: 11px 12px;
+            color: #fecaca;
+        }
+        .rogue-log {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 12px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            min-height: 110px;
+            max-height: 180px;
+            overflow-y: auto;
+        }
+
+        /* Tab 2: Code & Config Side-by-Side */
+        .compare-section { margin-bottom: 18px; }
+        .compare-section:last-child { margin-bottom: 0; }
+        .compare-title { font-size: 0.88rem; font-weight: 800; color: #fff; margin-bottom: 8px; }
+        .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .code-card.bad { border-color: var(--red-border); }
+        .code-card.good { border-color: var(--green-border); }
+        .code-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .code-pre {
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+        }
+
+        /* Tab 3: Educational Explanation */
+        .edu-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+        @media (max-width: 900px) { .edu-grid { grid-template-columns: 1fr; } }
+        .edu-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+        }
+        .edu-card h3 { font-size: 0.88rem; font-weight: 800; color: #fff; margin-bottom: 6px; }
+        .edu-card p { font-size: 0.8rem; color: var(--text-muted); line-height: 1.6; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid var(--cyan);
+            padding: 9px 15px;
+            border-radius: 9px;
+            font-size: 0.81rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- DISCLAIMER BADGE -->
+    <div class="sandbox-strip">
+        🛡️ 100% Client-side Educational Sandbox (Simulated Network &amp; DNS Environment with Mock Data)
+    </div>
+
+    <!-- 1. TOP BAR WITH 3 LIVE SECURITY MODES + RESET -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="2" y1="12" x2="22" y2="12"></line>
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1>DNS Spoofing &amp; Defense-in-Depth Lab</h1>
+                    <p>Interactive demonstration of DNS Cache Poisoning, DNSSEC, DoH/DoT &amp; HTTPS/TLS + HSTS</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security Mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (UDP DNS + HTTP)
+                    </button>
+                    <button id="btn-mode-tls" class="btn btn-mode-tls" onclick="setMode('tls')">
+                        2. Defense-in-Depth (UDP DNS + HTTPS/TLS &amp; HSTS)
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure (DNSSEC + DoH/DoT + HTTPS/TLS)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetDemo()">↺ Reset Demo &amp; Cache</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE INFO BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="pill pill-red">DNS: UDP/53 | DNSSEC: OFF | HTTP</div>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- 2. INTERACTIVE NETWORK TOPOLOGY + STEP CONTROLS -->
+        <div class="top-grid">
+            <!-- SVG Topology -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Interactive DNS &amp; Network Topology</div>
+                    <span id="route-status-pill" class="pill pill-cyan">Status: DNS cache empty</span>
+                </div>
+                <div class="panel-body">
+                    <div id="topology-stage" class="topology-stage">
+                        <svg id="topology-svg" aria-hidden="true"></svg>
+                        <div id="packet-layer" aria-hidden="true"></div>
+
+                        <!-- Left: Client Browser -->
+                        <div id="node-client" class="net-node node-client">
+                            <div class="node-icon">💻</div>
+                            <div class="node-name">Client Browser</div>
+                            <div class="node-meta">IP: 192.168.10.25</div>
+                            <span id="client-proto-badge" class="node-badge">HTTP / UDP:53</span>
+                        </div>
+
+                        <!-- Center-top: Local DNS Resolver -->
+                        <div id="node-resolver" class="net-node node-resolver">
+                            <div class="node-icon">🧭</div>
+                            <div class="node-name">Local DNS Resolver</div>
+                            <div class="node-meta">IP: 192.168.10.53<br>Cache + DNSSEC Validator</div>
+                            <span id="resolver-sec-badge" class="node-badge" style="color:#fca5a5;border-color:var(--red-border);">DNSSEC: OFF</span>
+                        </div>
+
+                        <!-- Right-top: Legitimate Server & Auth DNS -->
+                        <div id="node-auth" class="net-node node-auth">
+                            <div class="node-icon">🏦</div>
+                            <div class="node-name">Legitimate Server &amp; Auth DNS</div>
+                            <div class="node-meta">mybank.com<br>IP: 198.51.100.10</div>
+                            <span class="node-badge" style="color:#86efac;border-color:var(--green-border);">Valid CA Cert + RRSIG</span>
+                        </div>
+
+                        <!-- Center/right-bottom: Unauthorized Responder / Rogue Server -->
+                        <div id="node-rogue" class="net-node node-rogue">
+                            <div class="node-icon">🎭</div>
+                            <div class="node-name">Unauthorized Responder / Rogue Server</div>
+                            <div class="node-meta">IP: 203.0.113.66<br>CN=fake-portal.invalid (Self-Signed)</div>
+                            <span class="node-badge" style="color:#fca5a5;border-color:var(--red-border);">No valid RRSIG / CA</span>
+                        </div>
+                    </div>
+
+                    <div class="route-legend">
+                        <div class="legend-items">
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#475569;"></span>Inactive</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#22c55e;"></span>Legitimate / Secure</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#ef4444;"></span>Spoofed / Insecure redirect</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#f59e0b;"></span>Redirect blocked by TLS</span>
+                        </div>
+                        <span id="anim-status-text" style="font-family:var(--font-mono);color:var(--cyan);">Ready</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step Controls -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Step-by-Step Demonstration Controls</div>
+                    <span class="pill pill-cyan">Step 1 → 2 → 3</span>
+                </div>
+                <div class="panel-body">
+                    <!-- Step 1 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">Step 1 — Normal DNS Resolution</span>
+                            <span id="dns-proto-pill" class="pill pill-cyan" style="font-size:0.65rem;">UDP/53</span>
+                        </div>
+                        <p class="step-desc">
+                            Client queries the A record for <code>mybank.com</code>. The resolver queries Authoritative DNS and caches <code>198.51.100.10</code> (TTL 300s).
+                        </p>
+                        <button id="btn-step1" class="btn-step btn-cyan" onclick="runNormalDns()">
+                            1. Perform Normal DNS Resolution
+                        </button>
+                    </div>
+
+                    <!-- Step 2 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">Step 2 — DNS Spoofing / Cache Poisoning</span>
+                            <span class="pill pill-red" style="font-size:0.65rem;">TxID Match</span>
+                        </div>
+                        <p class="step-desc">
+                            Forged DNS response (<code>mybank.com → 203.0.113.66</code>). In Modes 1 &amp; 2 the cache gets poisoned; in Mode 3 DNSSEC + DoT blocks it immediately.
+                        </p>
+                        <button id="btn-step2" class="btn-step btn-red" onclick="runDnsSpoofing()">
+                            2. Simulate DNS Spoofing / Cache Poisoning
+                        </button>
+                    </div>
+
+                    <!-- Step 3 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">Step 3 — Visit Website &amp; Send Data</span>
+                            <span id="web-proto-pill" class="pill pill-red" style="font-size:0.65rem;">HTTP</span>
+                        </div>
+                        <div class="preset-row">
+                            <button id="preset-login" class="preset-btn active" onclick="selectPreset('login')">1. MyBank.com Login Credentials</button>
+                            <button id="preset-api" class="preset-btn" onclick="selectPreset('api')">2. Sync API Key</button>
+                            <button id="preset-update" class="preset-btn" onclick="selectPreset('update')">3. Download Software Update</button>
+                        </div>
+                        <input id="payload-input" class="text-input" type="text" aria-label="Mock test data"
+                               value="POST /login | user=john.doe&amp;pass=DemoBank2026!">
+                        <button id="btn-step3" class="btn-step btn-green" onclick="visitWebsite()">
+                            3. Visit mybank.com &amp; Send Data
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. PANEL A: LIVE DNS CACHE & DNSSEC CHAIN OF TRUST -->
+        <div class="panel-a-grid">
+            <!-- Resolver DNS Cache -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Resolver DNS Cache (192.168.10.53)</div>
+                    <span id="cache-status-pill" class="pill pill-cyan">Empty</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Domain</th>
+                                <th>Record</th>
+                                <th>IP Address</th>
+                                <th>TTL</th>
+                                <th>DNSSEC AD</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dns-cache-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- DNSSEC Chain of Trust -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">DNSSEC Chain of Trust Validation</div>
+                    <span id="chain-status-pill" class="pill pill-amber">Disabled</span>
+                </div>
+                <div class="panel-body" style="justify-content:center;">
+                    <div class="chain-wrap">
+                        <div id="chain-root" class="chain-node chain-off">
+                            <div class="chain-title">Root Zone (.)</div>
+                            <div class="chain-sub">Trust Anchor (KSK)</div>
+                        </div>
+                        <span class="chain-arrow">→</span>
+                        <div id="chain-tld" class="chain-node chain-off">
+                            <div class="chain-title">.com TLD</div>
+                            <div class="chain-sub">DS record hash</div>
+                        </div>
+                        <span class="chain-arrow">→</span>
+                        <div id="chain-domain" class="chain-node chain-off">
+                            <div class="chain-title">mybank.com</div>
+                            <div class="chain-sub">DNSKEY + RRSIG</div>
+                        </div>
+                    </div>
+                    <div id="chain-note" style="font-size:0.77rem;color:var(--text-muted);text-align:center;">
+                        In Modes 1 &amp; 2 DNSSEC is disabled: the resolver does not verify cryptographic signatures.
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 4. PANEL B: TABS FOR DETAILED INSPECTION -->
+        <section class="panel">
+            <div class="tabs-bar" role="tablist">
+                <button id="tab-btn-inspector" class="tab-btn active" onclick="switchTab('inspector')">
+                    1. Packet Inspector (Wireshark-style) &amp; Browser/Rogue Server Monitor
+                </button>
+                <button id="tab-btn-code" class="tab-btn" onclick="switchTab('code')">
+                    2. Vulnerable vs. Secure Configurations (Code Comparison)
+                </button>
+                <button id="tab-btn-edu" class="tab-btn" onclick="switchTab('edu')">
+                    3. Educational Explanation &amp; OWASP Principles
+                </button>
+            </div>
+
+            <!-- TAB 1: PACKET INSPECTOR & BROWSER/ROGUE SERVER -->
+            <div id="tab-inspector" class="tab-content active">
+                <div class="inspector-grid">
+                    <!-- Left: Wireshark Packet List + Header Details -->
+                    <div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+                            <strong style="font-size:0.84rem;color:#fff;">Packet Inspector (click a row to inspect headers)</strong>
+                            <span id="pkt-count-label" style="font-family:var(--font-mono);font-size:0.74rem;color:var(--text-muted);">0 packets</span>
+                        </div>
+                        <div class="log-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Protocol</th>
+                                        <th>TxID</th>
+                                        <th>Summary</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pkt-log-body">
+                                    <tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:16px;">No packets captured yet. Start with Step 1.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div id="pkt-detail-box" class="pkt-detail-box">Select a packet in the table above to view DNS flags (QR/AA/RD/RA/AD), RRSIG, or TLS certificate details.</div>
+                    </div>
+
+                    <!-- Right: Live Browser & Rogue Server Log -->
+                    <div>
+                        <div style="font-size:0.84rem;font-weight:800;color:#fff;margin-bottom:7px;">Live Browser View (Client 192.168.10.25)</div>
+                        <div class="browser-mock">
+                            <div class="browser-bar">
+                                <div class="browser-dots">
+                                    <span style="background:#ef4444;"></span>
+                                    <span style="background:#f59e0b;"></span>
+                                    <span style="background:#22c55e;"></span>
+                                </div>
+                                <div id="browser-url" class="url-pill">🌐 Ready — run Step 3 to visit mybank.com</div>
+                            </div>
+                            <div id="browser-body" class="browser-body" style="color:var(--text-muted);">
+                                No website visited yet. Run Step 1 first (and optionally Step 2), then click Step 3.
+                            </div>
+                        </div>
+
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                            <strong style="font-size:0.83rem;color:#fff;">Rogue Server Log (203.0.113.66)</strong>
+                            <span id="rogue-log-pill" class="pill pill-green">0 items captured</span>
+                        </div>
+                        <div id="rogue-log-box" class="rogue-log" style="color:var(--text-dim);">
+                            [203.0.113.66] No incoming traffic or captured data.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: VULNERABLE VS. SECURE CONFIGURATIONS -->
+            <div id="tab-code" class="tab-content">
+                <!-- 1. DNS Resolver -->
+                <div class="compare-section">
+                    <div class="compare-title">1. DNS Resolver Configuration (Unbound / BIND9) — DNSSEC + DoT + Source Port Randomization</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Standard UDP DNS without DNSSEC Validation</div>
+                            <div class="code-pre" style="color:#fca5a5;"># Unbound / BIND9 — insecure configuration
+server:
+    interface: 192.168.10.53
+    # No DNSSEC validation: forged A records are blindly cached
+    module-config: "iterator"
+    # Unencrypted UDP/53 forwarder without DoT
+forward-zone:
+    name: "."
+    forward-addr: 198.51.100.10@53</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#86efac;">✅ Secure: Unbound with DNSSEC + DNS-over-TLS (DoT/853)</div>
+                            <div class="code-pre" style="color:#86efac;"># Unbound — hardened resolver (RFC 4035 / RFC 7858)
+server:
+    interface: 192.168.10.53
+    auto-trust-anchor-file: "/var/lib/unbound/root.key"
+    harden-dnssec-stripped: yes
+    # Source Port Randomization (prevents predictable UDP ports)
+    outgoing-port-permit: 1024-65535
+forward-zone:
+    name: "."
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Web Server & DNS Zone -->
+                <div class="compare-section">
+                    <div class="compare-title">2. Web Server &amp; DNS Zone Hardening (HTTPS TLS 1.3 + HSTS + CAA Record)</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: HTTP without HSTS &amp; no CAA Record</div>
+                            <div class="code-pre" style="color:#fca5a5;"># Nginx — listens on unencrypted HTTP port 80
+server {
+    listen 80;
+    server_name mybank.com;
+    # No HSTS, no redirect to HTTPS
+    location / { proxy_pass http://app:8080; }
+}
+; DNS zone without DNSSEC or CAA restriction
+mybank.com.  300  IN  A  198.51.100.10</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#86efac;">✅ Secure: TLS 1.3 + HSTS Preload + DNS CAA Record</div>
+                            <div class="code-pre" style="color:#86efac;"># Nginx — TLS 1.3 + HSTS enforces HTTPS (blocks click-through)
+server {
+    listen 443 ssl http2;
+    server_name mybank.com;
+    ssl_protocols TLSv1.3;
+    add_header Strict-Transport-Security
+        "max-age=31536000; includeSubDomains; preload" always;
+}
+; DNS zone: CAA restricts which CA may issue certificates
+mybank.com.  300  IN  CAA  0 issue "letsencrypt.org"</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Application Code -->
+                <div class="compare-section">
+                    <div class="compare-title">3. Application Code (Python requests) — Strict TLS Certificate &amp; Hostname Verification</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Certificate Validation Disabled (OWASP A02)</div>
+                            <div class="code-pre" style="color:#fca5a5;">import requests
+
+# DANGEROUS: verify=False accepts the self-signed certificate
+# from the rogue server (203.0.113.66) after DNS Spoofing!
+resp = requests.post(
+    "https://mybank.com/api/sync",
+    headers={"Authorization": "Bearer demo_token_8492"},
+    verify=False
+)</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#86efac;">✅ Secure: Strict TLS Certificate &amp; Hostname Verification</div>
+                            <div class="code-pre" style="color:#86efac;">import requests
+
+# SECURE: Default verify=True validates CA chain and CN/SAN.
+# If DNS Spoofing redirects to 203.0.113.66, this immediately raises SSLError!
+resp = requests.post(
+    "https://mybank.com/api/sync",
+    headers={"Authorization": "Bearer demo_token_8492"},
+    verify=True,
+    timeout=5
+)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: EDUCATIONAL EXPLANATION & OWASP PRINCIPLES -->
+            <div id="tab-edu" class="tab-content">
+                <div class="edu-grid">
+                    <div class="edu-card">
+                        <h3>1. Why is Traditional UDP DNS Vulnerable?</h3>
+                        <p>
+                            The classic Domain Name System (RFC 1035) uses unencrypted <strong>UDP packets on port 53</strong> without authentication. The resolver matches a response only by its 16-bit <strong>Transaction ID</strong> and source port. An on-path attacker (<em>on-path DNS spoofing</em>) or someone guessing/predicting the Transaction ID (<em>off-path DNS Cache Poisoning</em>, such as the Kaminsky attack) can deliver a forged answer before the legitimate Authoritative DNS server responds.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>2. DNSSEC: Cryptographic Authenticity &amp; Integrity</h3>
+                        <p>
+                            <strong>DNSSEC</strong> solves the authentication problem by cryptographically signing DNS records with asymmetric keys (<code>RRSIG</code> + <code>DNSKEY</code>). Using the <strong>Chain of Trust</strong> (from the Root Zone <code>.</code> through the <code>DS</code> record of <code>.com</code> to <code>mybank.com</code>), the resolver verifies that the IP address truly comes from the domain owner. If the signature is missing or invalid, the resolver drops the packet. Note: DNSSEC provides integrity, <em>not</em> confidentiality.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>3. What Do DoH and DoT Add?</h3>
+                        <p>
+                            <strong>DNS-over-TLS (DoT, port 853)</strong> and <strong>DNS-over-HTTPS (DoH, port 443)</strong> encrypt the connection between the client/resolver and the upstream DNS server. This prevents local eavesdroppers (such as on public Wi-Fi) from snooping on DNS queries or injecting on-path forged UDP responses. Combined with DNSSEC, this provides strong protection across the entire DNS chain.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>4. Defense-in-Depth: OWASP A02 &amp; A05</h3>
+                        <p>
+                            Even if a DNS cache still gets poisoned, <strong>HTTPS/TLS 1.3 with HSTS</strong> (OWASP A02: <em>Cryptographic Failures</em> &amp; A05: <em>Security Misconfiguration</em>) prevents sensitive data from leaking. The rogue server lacks a valid certificate signed by a trusted CA for <code>mybank.com</code>. The browser aborts the connection with <code>ERR_CERT_COMMON_NAME_INVALID</code> and HSTS prevents users from bypassing the warning.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. MOCK NETWORK & PRESET CONSTANTS
+           ========================================================= */
+        const NET = {
+            clientIp:   "192.168.10.25",
+            resolverIp: "192.168.10.53",
+            authIp:     "198.51.100.10",
+            rogueIp:    "203.0.113.66",
+            domain:     "mybank.com"
+        };
+
+        const PRESETS = {
+            login:  { label: "MyBank.com Login Credentials", data: "POST /login | user=john.doe&pass=DemoBank2026!" },
+            api:    { label: "Sync API Key", data: "POST /api/sync | Authorization: Bearer demo_token_8492" },
+            update: { label: "Download Software Update", data: "GET /downloads/app-v2.4.exe" }
+        };
+
+        /* =========================================================
+           2. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",       // 'vulnerable' | 'tls' | 'safe'
+            activePreset: "login",
+            isAnimating: false,
+            lastTxId: "0x4A2F",
+            cacheEntry: null,         // { domain, type, ip, ttl, ad, status: 'legit'|'poisoned'|'dnssec' }
+            chainState: "off",        // 'off' | 'ok' | 'bad'
+            packets: [],
+            selectedPktIdx: null,
+            rogueLogs: [],
+            lastTrafficState: "idle"  // 'idle' | 'safe' | 'poisoned' | 'tls_blocked'
+        };
+
+        /* =========================================================
+           3. INITIALIZATION & MODE SWITCHING
+           ========================================================= */
+        function init() {
+            setMode("vulnerable");
+            renderAll();
+            requestAnimationFrame(drawTopologyLines);
+            window.addEventListener("resize", drawTopologyLines);
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "tls", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+            const dnsPill = document.getElementById("dns-proto-pill");
+            const webPill = document.getElementById("web-proto-pill");
+            const clientBadge = document.getElementById("client-proto-badge");
+            const resBadge = document.getElementById("resolver-sec-badge");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> Unencrypted <code>UDP/53</code> DNS without DNSSEC + unencrypted <code>HTTP</code>. A forged DNS answer poisons the cache and silently redirects users to the rogue server.";
+                pill.className = "pill pill-red";
+                pill.textContent = "DNS: UDP/53 | DNSSEC: OFF | HTTP";
+                dnsPill.className = "pill pill-red"; dnsPill.textContent = "UDP/53 (Unencrypted)";
+                webPill.className = "pill pill-red"; webPill.textContent = "HTTP (Unencrypted)";
+                clientBadge.textContent = "HTTP / UDP:53";
+                resBadge.textContent = "DNSSEC: OFF";
+                resBadge.style.color = "#fca5a5"; resBadge.style.borderColor = "var(--red-border)";
+                state.chainState = "off";
+            } else if (mode === "tls") {
+                desc.innerHTML = "<strong>Mode 2 (Defense-in-Depth):</strong> DNS remains vulnerable (<code>UDP/53</code>), but the browser enforces <code>HTTPS/TLS 1.3 + HSTS</code>. The rogue server lacks a valid certificate for <code>mybank.com</code>.";
+                pill.className = "pill pill-amber";
+                pill.textContent = "DNS: UDP/53 | HTTPS/TLS + HSTS";
+                dnsPill.className = "pill pill-amber"; dnsPill.textContent = "UDP/53 (Vulnerable)";
+                webPill.className = "pill pill-amber"; webPill.textContent = "HTTPS / TLS 1.3 + HSTS";
+                clientBadge.textContent = "HTTPS+HSTS / UDP:53";
+                resBadge.textContent = "DNSSEC: OFF";
+                resBadge.style.color = "#fcd34d"; resBadge.style.borderColor = "var(--amber-border)";
+                state.chainState = "off";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (Secure):</strong> Encrypted <code>DoT/853</code> + <code>DNSSEC</code> signature validation (<code>RRSIG</code>) + <code>HTTPS/TLS 1.3</code>. Forged DNS answers are immediately dropped.";
+                pill.className = "pill pill-green";
+                pill.textContent = "DoT/853 + DNSSEC + TLS 1.3";
+                dnsPill.className = "pill pill-green"; dnsPill.textContent = "DoT/853 + DNSSEC";
+                webPill.className = "pill pill-green"; webPill.textContent = "HTTPS / TLS 1.3 + HSTS";
+                clientBadge.textContent = "TLS 1.3 / DoH-DoT";
+                resBadge.textContent = "DNSSEC + DoT: ACTIVE";
+                resBadge.style.color = "#86efac"; resBadge.style.borderColor = "var(--green-border)";
+                if (state.cacheEntry && state.cacheEntry.status === "dnssec") state.chainState = "ok";
+                else state.chainState = "ready";
+            }
+
+            renderChainOfTrust();
+            drawTopologyLines();
+        }
+
+        function selectPreset(key) {
+            state.activePreset = key;
+            document.getElementById("payload-input").value = PRESETS[key].data;
+            ["login", "api", "update"].forEach(k => {
+                document.getElementById("preset-" + k).classList.toggle("active", k === key);
+            });
+        }
+
+        function switchTab(tab) {
+            ["inspector", "code", "edu"].forEach(t => {
+                document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+                document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function resetDemo() {
+            state.cacheEntry = null;
+            state.packets = [];
+            state.selectedPktIdx = null;
+            state.rogueLogs = [];
+            state.lastTrafficState = "idle";
+            state.chainState = state.mode === "safe" ? "ready" : "off";
+            document.getElementById("packet-layer").innerHTML = "";
+            document.getElementById("anim-status-text").textContent = "Ready";
+            document.getElementById("browser-url").innerHTML = "🌐 Ready — run Step 3 to visit mybank.com";
+            document.getElementById("browser-body").innerHTML = '<span style="color:var(--text-muted);">No website visited yet. Run Step 1 first (and optionally Step 2), then click Step 3.</span>';
+            renderAll();
+            drawTopologyLines();
+            showToast("Demo, DNS cache, and packet logs have been reset.");
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2600);
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        function nowTime() {
+            return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        }
+
+        function randomTxId() {
+            return "0x" + Math.floor(0x1000 + Math.random() * 0xefff).toString(16).toUpperCase();
+        }
+
+        /* =========================================================
+           4. SVG TOPOLOGY & PACKET ANIMATION
+           ========================================================= */
+        function getNodeCenter(nodeId) {
+            const stage = document.getElementById("topology-stage");
+            const node = document.getElementById(nodeId);
+            const sRect = stage.getBoundingClientRect();
+            const nRect = node.getBoundingClientRect();
+            return {
+                x: (nRect.left - sRect.left) + nRect.width / 2,
+                y: (nRect.top - sRect.top) + nRect.height / 2
+            };
+        }
+
+        function drawTopologyLines() {
+            const svg = document.getElementById("topology-svg");
+            const stage = document.getElementById("topology-stage");
+            const sRect = stage.getBoundingClientRect();
+            svg.setAttribute("viewBox", `0 0 ${sRect.width} ${sRect.height}`);
+
+            const pClient   = getNodeCenter("node-client");
+            const pResolver = getNodeCenter("node-resolver");
+            const pAuth     = getNodeCenter("node-auth");
+            const pRogue    = getNodeCenter("node-rogue");
+
+            const poisoned = state.cacheEntry && state.cacheEntry.status === "poisoned";
+            const legit    = state.cacheEntry && (state.cacheEntry.status === "legit" || state.cacheEntry.status === "dnssec");
+
+            // Default inactive gray
+            let cCR = "#475569", cRA = "#475569", cRR = "#475569", cCA = "#475569", cCRogue = "#475569";
+            let wCR = 2.5, wRA = 2.5, wRR = 2, wCA = 2, wCRogue = 2;
+            let dRR = "6 5", dCA = "6 5", dCRogue = "6 5";
+
+            if (legit) {
+                cCR = "#22c55e"; cRA = "#22c55e"; cCA = "#22c55e";
+                wCR = 3; wRA = 3; wCA = 3.5; dCA = "";
+            }
+            if (poisoned) {
+                const col = state.mode === "tls" ? "#f59e0b" : "#ef4444";
+                cCR = col; cRR = "#ef4444"; cCRogue = col;
+                wCR = 3; wRR = 3.5; wCRogue = 3.5;
+                dRR = ""; dCRogue = "";
+            }
+
+            svg.innerHTML = `
+                <!-- Client <-> Resolver -->
+                <line x1="${pClient.x}" y1="${pClient.y}" x2="${pResolver.x}" y2="${pResolver.y}" stroke="${cCR}" stroke-width="${wCR}" stroke-linecap="round" />
+                <!-- Resolver <-> Auth DNS -->
+                <line x1="${pResolver.x}" y1="${pResolver.y}" x2="${pAuth.x}" y2="${pAuth.y}" stroke="${cRA}" stroke-width="${wRA}" stroke-linecap="round" />
+                <!-- Resolver <-> Rogue Responder -->
+                <line x1="${pResolver.x}" y1="${pResolver.y}" x2="${pRogue.x}" y2="${pRogue.y}" stroke="${cRR}" stroke-width="${wRR}" stroke-dasharray="${dRR}" stroke-linecap="round" />
+                <!-- Client <-> Legitimate Server (Web Traffic) -->
+                <line x1="${pClient.x}" y1="${pClient.y}" x2="${pAuth.x}" y2="${pAuth.y}" stroke="${cCA}" stroke-width="${wCA}" stroke-dasharray="${dCA}" stroke-linecap="round" opacity="0.7" />
+                <!-- Client <-> Rogue Server (Redirected Web Traffic) -->
+                <line x1="${pClient.x}" y1="${pClient.y}" x2="${pRogue.x}" y2="${pRogue.y}" stroke="${cCRogue}" stroke-width="${wCRogue}" stroke-dasharray="${dCRogue}" stroke-linecap="round" />
+            `;
+
+            document.getElementById("node-resolver").classList.toggle("poisoned", Boolean(poisoned));
+            document.getElementById("node-resolver").classList.toggle("safe-active", state.mode === "safe" && !poisoned);
+            document.getElementById("node-client").classList.toggle("poisoned", Boolean(poisoned && state.mode === "vulnerable"));
+            document.getElementById("node-client").classList.toggle("tls-blocked", Boolean(poisoned && state.mode === "tls"));
+
+            const rPill = document.getElementById("route-status-pill");
+            if (poisoned) {
+                rPill.className = state.mode === "tls" ? "pill pill-amber" : "pill pill-red";
+                rPill.textContent = state.mode === "tls"
+                    ? "Cache poisoned (203.0.113.66) — TLS+HSTS guarding"
+                    : "Cache POISONED → 203.0.113.66!";
+            } else if (legit) {
+                rPill.className = "pill pill-green";
+                rPill.textContent = state.cacheEntry.status === "dnssec"
+                    ? "DNSSEC Verified → 198.51.100.10 (AD=1)"
+                    : "Legitimately cached → 198.51.100.10";
+            } else {
+                rPill.className = "pill pill-cyan";
+                rPill.textContent = "Status: DNS cache empty";
+            }
+        }
+
+        function animatePacket(fromId, toId, label, cssClass, duration = 560) {
+            return new Promise(resolve => {
+                const layer = document.getElementById("packet-layer");
+                const start = getNodeCenter(fromId);
+                const end = getNodeCenter(toId);
+
+                const el = document.createElement("div");
+                el.className = `packet-chip ${cssClass}`;
+                el.textContent = label;
+                el.style.left = start.x + "px";
+                el.style.top = start.y + "px";
+                layer.appendChild(el);
+
+                const t0 = performance.now();
+                function frame(now) {
+                    const p = Math.min(1, (now - t0) / duration);
+                    const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+                    el.style.left = (start.x + (end.x - start.x) * ease) + "px";
+                    el.style.top  = (start.y + (end.y - start.y) * ease) + "px";
+                    if (p < 1) {
+                        requestAnimationFrame(frame);
+                    } else {
+                        setTimeout(() => { el.remove(); resolve(); }, 100);
+                    }
+                }
+                requestAnimationFrame(frame);
+            });
+        }
+
+        function setButtonsDisabled(disabled) {
+            state.isAnimating = disabled;
+            ["btn-step1", "btn-step2", "btn-step3"].forEach(id => {
+                document.getElementById(id).disabled = disabled;
+            });
+        }
+
+        /* =========================================================
+           5. STEP 1: NORMAL DNS RESOLUTION
+           ========================================================= */
+        async function runNormalDns() {
+            if (state.isAnimating) return;
+            setButtonsDisabled(true);
+
+            const txId = randomTxId();
+            state.lastTxId = txId;
+            const isSafe = state.mode === "safe";
+            const proto = isSafe ? "DoT/853" : "UDP/53";
+            const pktCls = isSafe ? "pkt-dot" : "pkt-dns";
+
+            document.getElementById("anim-status-text").textContent = `DNS Query (${proto}) for mybank.com...`;
+            await animatePacket("node-client", "node-resolver", `DNS Q (${txId})`, pktCls, 500);
+            addPacket({
+                protocol: proto,
+                txId,
+                summary: `Query: A mybank.com`,
+                status: "OK",
+                detail: `Protocol: ${isSafe ? "DNS-over-TLS (TCP/853, TLS 1.3)" : "Standard DNS (UDP/53, unencrypted)"}\nSrc: ${NET.clientIp} -> Dst: ${NET.resolverIp}\nTransaction ID: ${txId}\nFlags: QR=0 (Query), RD=1 (Recursion Desired), DO=${isSafe ? "1 (DNSSEC OK)" : "0"}\nQuestion: mybank.com IN A`
+            });
+
+            await animatePacket("node-resolver", "node-auth", `Auth Q (${proto})`, pktCls, 500);
+            document.getElementById("anim-status-text").textContent = "Authoritative DNS replies 198.51.100.10...";
+            await animatePacket("node-auth", "node-resolver", isSafe ? "A + RRSIG ✓" : "A 198.51.100.10", "pkt-safe", 520);
+
+            if (isSafe) {
+                state.chainState = "ok";
+                renderChainOfTrust();
+            }
+
+            state.cacheEntry = {
+                domain: NET.domain,
+                type: "A",
+                ip: NET.authIp,
+                ttl: 300,
+                ad: isSafe ? 1 : 0,
+                status: isSafe ? "dnssec" : "legit"
+            };
+            renderDnsCache();
+
+            addPacket({
+                protocol: proto,
+                txId,
+                summary: `Answer: mybank.com → ${NET.authIp}`,
+                status: isSafe ? "DNSSEC OK" : "CACHED",
+                detail: `Protocol: ${isSafe ? "DNS-over-TLS (TCP/853)" : "Standard DNS (UDP/53)"}\nSrc: ${NET.authIp} -> Dst: ${NET.resolverIp}\nTransaction ID: ${txId}\nFlags: QR=1 (Response), AA=1 (Authoritative), RA=1, AD=${isSafe ? "1 (Authentic Data)" : "0"}\nAnswer: mybank.com. 300 IN A ${NET.authIp}\nRRSIG status: ${isSafe ? "VALID (verified via Root -> .com DS -> mybank.com DNSKEY)" : "Not requested / not checked"}`
+            });
+
+            await animatePacket("node-resolver", "node-client", `198.51.100.10`, "pkt-safe", 500);
+
+            drawTopologyLines();
+            document.getElementById("anim-status-text").textContent = isSafe
+                ? "DNSSEC-verified record cached (AD=1)"
+                : "Legitimate A record cached (TTL 300s)";
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           6. STEP 2: DNS SPOOFING / CACHE POISONING
+           ========================================================= */
+        async function runDnsSpoofing() {
+            if (state.isAnimating) return;
+            setButtonsDisabled(true);
+
+            const txId = state.lastTxId || randomTxId();
+            document.getElementById("anim-status-text").textContent = "Unauthorized responder sending forged DNS reply...";
+            await animatePacket("node-rogue", "node-resolver", `SPOOF (${txId})`, "pkt-spoof", 580);
+
+            if (state.mode === "safe") {
+                // DNSSEC + DoT blocks!
+                state.chainState = "bad";
+                renderChainOfTrust();
+                await animatePacket("node-resolver", "node-resolver", "DROPPED (RRSIG!)", "pkt-drop", 650);
+
+                addPacket({
+                    protocol: "UDP/53 (Rogue)",
+                    txId,
+                    summary: `SPOOF: mybank.com → ${NET.rogueIp}`,
+                    status: "DROPPED",
+                    detail: `Protocol: Unauthorized UDP/53 packet (outside DoT tunnel)\nSrc: ${NET.rogueIp} -> Dst: ${NET.resolverIp}\nTransaction ID: ${txId} (predicted/intercepted)\nAnswer: mybank.com. 300 IN A ${NET.rogueIp}\nRRSIG status: MISSING / INVALID!\nResolver action: SERVFAIL / DROPPED — DNSSEC validation failed. Legitimate cache (198.51.100.10) remains intact.`
+                });
+
+                if (!state.cacheEntry) {
+                    state.cacheEntry = { domain: NET.domain, type: "A", ip: NET.authIp, ttl: 300, ad: 1, status: "dnssec" };
+                }
+                renderDnsCache();
+                drawTopologyLines();
+                document.getElementById("anim-status-text").textContent = "DNSSEC dropped forged reply! Cache remains safe.";
+                showToast("🛡️ DNSSEC validation failed on forged packet — resolver dropped 203.0.113.66!");
+                setButtonsDisabled(false);
+                return;
+            }
+
+            // Modes 1 & 2: Cache gets poisoned
+            state.cacheEntry = {
+                domain: NET.domain,
+                type: "A",
+                ip: NET.rogueIp,
+                ttl: 300,
+                ad: 0,
+                status: "poisoned"
+            };
+            renderDnsCache();
+
+            addPacket({
+                protocol: "UDP/53",
+                txId,
+                summary: `SPOOF: mybank.com → ${NET.rogueIp}`,
+                status: "POISONED",
+                detail: `Protocol: Standard DNS (UDP/53, no authentication)\nSrc: ${NET.rogueIp} -> Dst: ${NET.resolverIp}\nTransaction ID: ${txId} (match!)\nFlags: QR=1, AA=0, RA=1, AD=0\nAnswer: mybank.com. 300 IN A ${NET.rogueIp}\nRRSIG status: Not verified (DNSSEC is OFF)\nImpact: Resolver cache poisoned! All clients now receive ${NET.rogueIp}.`
+            });
+
+            await animatePacket("node-resolver", "node-client", `Cache → .66`, "pkt-spoof", 520);
+            drawTopologyLines();
+            document.getElementById("anim-status-text").textContent = "DNS cache poisoned with 203.0.113.66!";
+            showToast("⚠️ DNS cache poisoned: mybank.com now points to 203.0.113.66!");
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           7. STEP 3: VISIT WEBSITE & SEND DATA
+           ========================================================= */
+        async function visitWebsite() {
+            if (state.isAnimating) return;
+            if (!state.cacheEntry) {
+                showToast("Run Step 1 (Normal DNS Resolution) first to resolve mybank.com.");
+                return;
+            }
+
+            const payload = document.getElementById("payload-input").value.trim() || PRESETS.login.data;
+            const poisoned = state.cacheEntry.status === "poisoned";
+            setButtonsDisabled(true);
+
+            // Scenario A: Legitimate cache (198.51.100.10)
+            if (!poisoned) {
+                const useTls = state.mode !== "vulnerable";
+                document.getElementById("anim-status-text").textContent = `Connecting to legitimate server (${NET.authIp})...`;
+                await animatePacket("node-client", "node-auth", useTls ? "TLS 1.3 ✓" : "HTTP OK", "pkt-safe", 620);
+
+                addPacket({
+                    protocol: useTls ? "HTTPS / TLS 1.3" : "HTTP/1.1",
+                    txId: "-",
+                    summary: `Traffic → ${NET.authIp} (Legitimate server)`,
+                    status: "SAFE",
+                    detail: `Destination: ${NET.authIp} (mybank.com)\nTransport: ${useTls ? "TLS 1.3 (Valid certificate CN=mybank.com, Issuer=DigiCert Demo CA)" : "HTTP/1.1"}\nDNSSEC AD flag: ${state.cacheEntry.ad}\nPayload: ${payload}\nResult: 200 OK — Safely processed by the legitimate server.`
+                });
+
+                document.getElementById("browser-url").innerHTML = useTls
+                    ? `🔒 <span style="color:#86efac;">https://mybank.com</span> <span style="color:var(--text-dim);margin-left:auto;">${NET.authIp}</span>`
+                    : `🌐 http://mybank.com <span style="color:var(--text-dim);margin-left:auto;">${NET.authIp}</span>`;
+
+                document.getElementById("browser-body").innerHTML = `
+                    <div style="background:var(--green-bg);border:1px solid var(--green-border);border-radius:8px;padding:11px 12px;color:#d1fae5;">
+                        <strong>✅ Connected to the legitimate MyBank.com server (${NET.authIp})</strong>
+                        <div style="font-size:0.77rem;margin-top:4px;color:#a7f3d0;">
+                            ${useTls ? "TLS 1.3 certificate verified (CN=mybank.com)" + (state.mode === "safe" ? " + DNSSEC AD=1." : ".") : "Request delivered to the legitimate server."}
+                            Data arrived safely.
+                        </div>
+                    </div>`;
+
+                document.getElementById("anim-status-text").textContent = "Safely delivered to legitimate server 198.51.100.10";
+                setButtonsDisabled(false);
+                return;
+            }
+
+            // Scenario B: Poisoned cache in Mode 1 (HTTP) -> Data leak!
+            if (state.mode === "vulnerable") {
+                document.getElementById("anim-status-text").textContent = "HTTP traffic redirected to rogue server (203.0.113.66)!";
+                await animatePacket("node-client", "node-rogue", "HTTP (LEAKED!)", "pkt-http", 620);
+
+                const isUpdate = state.activePreset === "update";
+                addPacket({
+                    protocol: "HTTP/1.1",
+                    txId: "-",
+                    summary: `REDIRECTED → ${NET.rogueIp} (Rogue server!)`,
+                    status: "LEAKED",
+                    detail: `Destination: ${NET.rogueIp} (Unauthorized Rogue Server!)\nTransport: HTTP/1.1 (No TLS, no certificate verification)\nHost header: mybank.com\nLeaked data: ${payload}\nResult: ${isUpdate ? "Rogue server delivered a tampered update file (app-v2.4-trojan.exe)!" : "Rogue server captured the plaintext data with no browser warning!"}`
+                });
+
+                state.rogueLogs.unshift({
+                    time: nowTime(),
+                    text: isUpdate
+                        ? `DOWNLOAD HIJACKED: Tampered app-v2.4.exe served to ${NET.clientIp}`
+                        : `CAPTURED (${NET.clientIp}): ${payload}`
+                });
+                renderRogueLogs();
+
+                document.getElementById("browser-url").innerHTML = `⚠️ <span style="color:#fca5a5;">Not Secure | http://mybank.com</span> <span style="color:#fca5a5;margin-left:auto;">${NET.rogueIp}</span>`;
+                document.getElementById("browser-body").innerHTML = `
+                    <div style="background:var(--red-bg);border:1px solid var(--red-border);border-radius:8px;padding:11px 12px;color:#fecaca;">
+                        <strong>🎭 Spoofed page: MyBank.com (hosted at ${NET.rogueIp})</strong>
+                        <div style="font-size:0.77rem;margin-top:4px;">
+                            The user sees <code>http://mybank.com</code> in the address bar with no certificate error.
+                            ${isUpdate ? "The downloaded file was silently replaced by the rogue server!" : "The submitted data was logged directly in the Rogue Server Log below!"}
+                        </div>
+                    </div>`;
+
+                document.getElementById("anim-status-text").textContent = "Data intercepted by rogue server 203.0.113.66!";
+                setButtonsDisabled(false);
+                return;
+            }
+
+            // Scenario C: Poisoned cache in Mode 2 (HTTPS/TLS + HSTS) -> Blocked by Browser!
+            document.getElementById("anim-status-text").textContent = "TLS Handshake with 203.0.113.66 — Verifying certificate...";
+            await animatePacket("node-client", "node-rogue", "TLS ClientHello", "pkt-tls", 520);
+            await animatePacket("node-rogue", "node-client", "Cert: fake-portal!", "pkt-drop", 520);
+
+            addPacket({
+                protocol: "TLS 1.3 Handshake",
+                txId: "-",
+                summary: `BLOCKED: ERR_CERT_COMMON_NAME_INVALID`,
+                status: "TLS BLOCK",
+                detail: `Destination: ${NET.rogueIp} (via poisoned DNS cache)\nExpected hostname: mybank.com\nReceived certificate: CN=fake-portal.invalid (Self-Signed, not trusted by CA)\nHSTS policy: Active (max-age=31536000; preload) — Click-through disabled!\nResult: Connection aborted before any HTTP data was sent. 0 bytes leaked.`
+            });
+
+            document.getElementById("browser-url").innerHTML = `🚫 <span style="color:#fca5a5;text-decoration:line-through;">https://</span><span style="color:#fff;">mybank.com</span> <span style="color:#fcd34d;margin-left:auto;">HSTS BLOCK</span>`;
+            document.getElementById("browser-body").innerHTML = `
+                <div class="chrome-error">
+                    <div style="font-weight:800;font-size:0.86rem;">⛔ Your connection is not private (ERR_CERT_COMMON_NAME_INVALID)</div>
+                    <div style="font-size:0.76rem;margin-top:5px;color:#fee2e2;">
+                        Server <code>203.0.113.66</code> presented an invalid certificate (<code>CN=fake-portal.invalid</code>, Self-Signed).<br>
+                        <strong>HSTS active:</strong> You cannot visit this site right now; bypassing the warning is blocked. <strong>No data</strong> was transmitted.
+                    </div>
+                </div>`;
+
+            document.getElementById("anim-status-text").textContent = "TLS + HSTS blocked the rogue server! 0 bytes leaked.";
+            showToast("🛡️ Defense-in-Depth: TLS + HSTS blocked the rogue server (no data leaked)!");
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           8. RENDERING OF CACHE, CHAIN OF TRUST, LOGS & MONITOR
+           ========================================================= */
+        function addPacket(pkt) {
+            pkt.time = nowTime();
+            state.packets.unshift(pkt);
+            state.selectedPktIdx = 0;
+            renderPackets();
+        }
+
+        function renderAll() {
+            renderDnsCache();
+            renderChainOfTrust();
+            renderPackets();
+            renderRogueLogs();
+        }
+
+        function renderDnsCache() {
+            const body = document.getElementById("dns-cache-body");
+            const pill = document.getElementById("cache-status-pill");
+
+            if (!state.cacheEntry) {
+                pill.className = "pill pill-cyan";
+                pill.textContent = "Empty";
+                body.innerHTML = `<tr><td colspan="6" style="color:var(--text-dim);text-align:center;padding:14px;">Cache is empty. Run Step 1.</td></tr>`;
+                return;
+            }
+
+            const e = state.cacheEntry;
+            let stBadge = `<span class="status-tag st-ok">Legitimate</span>`;
+            if (e.status === "poisoned") {
+                stBadge = `<span class="status-tag st-bad">POISONED</span>`;
+                pill.className = "pill pill-red"; pill.textContent = "POISONED";
+            } else if (e.status === "dnssec") {
+                stBadge = `<span class="status-tag st-cyan">DNSSEC Verified</span>`;
+                pill.className = "pill pill-green"; pill.textContent = "DNSSEC OK";
+            } else {
+                pill.className = "pill pill-green"; pill.textContent = "Legitimate";
+            }
+
+            body.innerHTML = `
+                <tr class="${e.status === 'poisoned' ? 'row-poisoned' : ''}">
+                    <td>${esc(e.domain)}</td>
+                    <td>${esc(e.type)}</td>
+                    <td><strong>${esc(e.ip)}</strong></td>
+                    <td>${e.ttl}s</td>
+                    <td>AD=${e.ad}</td>
+                    <td>${stBadge}</td>
+                </tr>`;
+        }
+
+        function renderChainOfTrust() {
+            const nodes = ["chain-root", "chain-tld", "chain-domain"];
+            const pill = document.getElementById("chain-status-pill");
+            const note = document.getElementById("chain-note");
+
+            if (state.mode !== "safe") {
+                nodes.forEach(id => document.getElementById(id).className = "chain-node chain-off");
+                pill.className = "pill pill-amber";
+                pill.textContent = "Disabled";
+                note.textContent = "Disabled (not checked) in Modes 1 & 2.";
+                return;
+            }
+
+            if (state.chainState === "ok") {
+                nodes.forEach(id => document.getElementById(id).className = "chain-node chain-ok");
+                pill.className = "pill pill-green";
+                pill.textContent = "Verified (AD=1)";
+                note.innerHTML = "<span style='color:#86efac;'>✓ Complete cryptographic chain valid: Root → .com DS → mybank.com RRSIG.</span>";
+            } else if (state.chainState === "bad") {
+                document.getElementById("chain-root").className = "chain-node chain-ok";
+                document.getElementById("chain-tld").className = "chain-node chain-ok";
+                document.getElementById("chain-domain").className = "chain-node chain-bad";
+                pill.className = "pill pill-red";
+                pill.textContent = "RRSIG INVALID!";
+                note.innerHTML = "<span style='color:#fca5a5;'>✖ Verification failed at mybank.com: forged packet lacks a valid RRSIG and was dropped!</span>";
+            } else {
+                nodes.forEach(id => document.getElementById(id).className = "chain-node");
+                pill.className = "pill pill-cyan";
+                pill.textContent = "Standby (Active)";
+                note.textContent = "DNSSEC validator is active. Run Step 1 or Step 2 to observe chain validation.";
+            }
+        }
+
+        function renderPackets() {
+            const body = document.getElementById("pkt-log-body");
+            const detail = document.getElementById("pkt-detail-box");
+            document.getElementById("pkt-count-label").textContent = `${state.packets.length} packet${state.packets.length === 1 ? '' : 's'}`;
+
+            if (state.packets.length === 0) {
+                body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:16px;">No packets captured yet. Start with Step 1.</td></tr>`;
+                detail.textContent = "Select a packet in the table above to view DNS flags (QR/AA/RD/RA/AD), RRSIG, or TLS certificate details.";
+                return;
+            }
+
+            body.innerHTML = state.packets.map((p, idx) => {
+                let tagCls = "st-ok";
+                if (p.status === "POISONED" || p.status === "LEAKED") tagCls = "st-bad";
+                else if (p.status === "TLS BLOCK" || p.status === "DROPPED") tagCls = "st-amber";
+                else if (p.status === "DNSSEC OK") tagCls = "st-cyan";
+
+                return `
+                    <tr class="pkt-row ${idx === state.selectedPktIdx ? 'selected' : ''}" onclick="selectPacket(${idx})">
+                        <td>${p.time}</td>
+                        <td>${esc(p.protocol)}</td>
+                        <td>${esc(p.txId)}</td>
+                        <td>${esc(p.summary)}</td>
+                        <td><span class="status-tag ${tagCls}">${esc(p.status)}</span></td>
+                    </tr>`;
+            }).join("");
+
+            const sel = state.packets[state.selectedPktIdx ?? 0];
+            if (sel) detail.textContent = sel.detail;
+        }
+
+        function selectPacket(idx) {
+            state.selectedPktIdx = idx;
+            renderPackets();
+        }
+
+        function renderRogueLogs() {
+            const box = document.getElementById("rogue-log-box");
+            const pill = document.getElementById("rogue-log-pill");
+            if (state.rogueLogs.length === 0) {
+                pill.className = "pill pill-green";
+                pill.textContent = "0 items captured";
+                box.innerHTML = `<span style="color:var(--text-dim);">[203.0.113.66] No incoming traffic or captured data.</span>`;
+                return;
+            }
+            pill.className = "pill pill-red";
+            pill.textContent = `${state.rogueLogs.length} intercepted!`;
+            box.innerHTML = state.rogueLogs.map(l => `
+                <div style="margin-bottom:6px;padding:6px 8px;border-radius:6px;background:rgba(239,68,68,0.16);border:1px solid var(--red-border);color:#fecaca;">
+                    [${l.time}] ${esc(l.text)}
+                </div>
+            `).join("");
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

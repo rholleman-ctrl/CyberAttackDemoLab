@@ -1,0 +1,264 @@
+[
+  {
+    "title": "1. Social Engineering (Human Manipulation)",
+    "items": [
+      {
+        "term": "Phishing",
+        "description": "Mass distribution of fraudulent messages designed to steal credentials or sensitive data."
+      },
+      {
+        "term": "Spear Phishing",
+        "description": "Highly targeted phishing tailored to a specific individual or organization."
+      },
+      {
+        "term": "Whaling",
+        "description": "Phishing aimed at high-profile targets such as executives, CEOs, or public officials."
+      },
+      {
+        "term": "Smishing & Vishing",
+        "description": "Phishing conducted via SMS text messages (smishing) or voice/phone calls (vishing)."
+      },
+      {
+        "term": "Quishing",
+        "description": "Phishing delivered through malicious QR codes."
+      },
+      {
+        "term": "CEO Fraud (Business Email Compromise / BEC)",
+        "description": "Impersonating an executive or trusted vendor to redirect financial payments or wire transfers."
+      },
+      {
+        "term": "Pretexting",
+        "description": "Using a fabricated scenario or false identity to gain a victim's trust and extract information."
+      },
+      {
+        "term": "Baiting",
+        "description": "Leaving a physical lure (such as an infected USB drive) or offering enticing free online downloads."
+      },
+      {
+        "term": "Tailgating / Piggybacking",
+        "description": "Physically following an authorized person through a restricted or badge-controlled door."
+      },
+      {
+        "term": "Watering Hole Attack",
+        "description": "Compromising a legitimate website frequently visited by a specific target group."
+      },
+      {
+        "term": "Typosquatting",
+        "description": "Registering domain names containing common misspellings of well-known websites."
+      }
+    ]
+  },
+  {
+    "title": "2. Malware (Malicious Software)",
+    "items": [
+      {
+        "term": "Ransomware",
+        "description": "Encrypts files or systems and demands a ransom (often combined with double extortion threatening public data leaks)."
+      },
+      {
+        "term": "Viruses",
+        "description": "Malicious code that attaches to legitimate files and requires human interaction to spread."
+      },
+      {
+        "term": "Worms",
+        "description": "Self-replicating malware that spreads autonomously across networks without human intervention."
+      },
+      {
+        "term": "Trojans (Trojan Horses)",
+        "description": "Malicious software disguised as a useful or legitimate application."
+      },
+      {
+        "term": "Spyware",
+        "description": "Secretly gathers information about a user's activity and device usage."
+      },
+      {
+        "term": "Keyloggers",
+        "description": "Records every keystroke to capture passwords, messages, and payment card details."
+      },
+      {
+        "term": "Adware",
+        "description": "Displays unwanted advertisements and frequently tracks browsing behavior."
+      },
+      {
+        "term": "Rootkits",
+        "description": "Grants attackers privileged administrative access while concealing their presence deep within the OS."
+      },
+      {
+        "term": "Fileless Malware",
+        "description": "Executes directly in memory (RAM) without writing files to disk, making detection much harder."
+      },
+      {
+        "term": "Cryptojacking",
+        "description": "Hijacks a device's computing power to secretly mine cryptocurrency."
+      },
+      {
+        "term": "Wipers",
+        "description": "Malware designed to permanently destroy data and systems rather than demand a ransom."
+      },
+      {
+        "term": "Logic Bombs",
+        "description": "Malicious code that remains dormant until a specific condition (such as a date or event) is met."
+      },
+      {
+        "term": "Botnets",
+        "description": "A network of compromised devices (zombies) remotely controlled by an attacker."
+      }
+    ]
+  },
+  {
+    "title": "3. Network & Infrastructure Attacks",
+    "items": [
+      {
+        "term": "DoS & DDoS (Distributed Denial of Service)",
+        "description": "Flooding systems or networks with traffic until legitimate users can no longer reach them."
+      },
+      {
+        "term": "Man-in-the-Middle (MitM)",
+        "description": "Secretly intercepting and potentially altering communications between two parties."
+      },
+      {
+        "term": "Man-in-the-Browser (MitB)",
+        "description": "A Trojan operating inside the web browser to manipulate sessions and transactions in real time."
+      },
+      {
+        "term": "Packet Sniffing (Eavesdropping)",
+        "description": "Capturing and inspecting unencrypted network packets in transit."
+      },
+      {
+        "term": "DNS Spoofing / Cache Poisoning",
+        "description": "Injecting forged DNS records to redirect users to an attacker-controlled server."
+      },
+      {
+        "term": "ARP Spoofing",
+        "description": "Associating an attacker's MAC address with a legitimate host's IP address on a local network."
+      },
+      {
+        "term": "IP Spoofing",
+        "description": "Forging the source IP address in packet headers to disguise the sender's identity."
+      },
+      {
+        "term": "BGP Hijacking",
+        "description": "Maliciously rerouting internet traffic by announcing unauthorized IP prefixes at the ISP routing level."
+      },
+      {
+        "term": "Evil Twin Attack",
+        "description": "Setting up a rogue Wi-Fi access point mimicking the SSID of a trusted public network."
+      },
+      {
+        "term": "Replay Attack",
+        "description": "Capturing valid data transmissions and re-sending them later to repeat unauthorized actions or gain access."
+      }
+    ]
+  },
+  {
+    "title": "4. Web Application Attacks",
+    "items": [
+      {
+        "term": "SQL Injection (SQLi)",
+        "description": "Injecting malicious SQL statements through untrusted application input fields."
+      },
+      {
+        "term": "Cross-Site Scripting (XSS)",
+        "description": "Injecting malicious client-side scripts into a trusted web page viewed by other users."
+      },
+      {
+        "term": "Cross-Site Request Forgery (CSRF)",
+        "description": "Tricking an authenticated user's browser into silently executing unintended actions on a web application."
+      },
+      {
+        "term": "Command Injection",
+        "description": "Executing arbitrary operating system commands on the host server through a vulnerable application."
+      },
+      {
+        "term": "Directory Traversal",
+        "description": "Accessing files and directories stored outside the web server's intended root folder."
+      },
+      {
+        "term": "Server-Side Request Forgery (SSRF)",
+        "description": "Forcing a server to make HTTP/network requests to internal, otherwise unreachable resources."
+      },
+      {
+        "term": "XML External Entity (XXE)",
+        "description": "Abusing weakly configured XML parsers to read local files, probe internal endpoints, or exhaust memory."
+      },
+      {
+        "term": "Clickjacking",
+        "description": "Deceiving users into clicking an invisible or disguised UI element layered over a legitimate page."
+      }
+    ]
+  },
+  {
+    "title": "5. Password & Authentication Attacks",
+    "items": [
+      {
+        "term": "Brute Force Attack",
+        "description": "Systematically trying every possible character combination until the correct password is discovered."
+      },
+      {
+        "term": "Dictionary Attack",
+        "description": "Testing a curated list of common words and previously leaked passwords."
+      },
+      {
+        "term": "Credential Stuffing",
+        "description": "Automatically testing leaked email-and-password pairs from one breach across many other websites."
+      },
+      {
+        "term": "Password Spraying",
+        "description": "Testing one or a few common passwords across many different accounts to evade lockout thresholds."
+      },
+      {
+        "term": "Pass-the-Hash",
+        "description": "Authenticating using a stolen password hash directly without knowing the plaintext password."
+      },
+      {
+        "term": "Session Hijacking",
+        "description": "Stealing an active session cookie or token to take over an authenticated user's account."
+      },
+      {
+        "term": "MFA Fatigue (MFA Bombing)",
+        "description": "Repeatedly spamming a user with multi-factor push prompts hoping they approve one out of frustration."
+      },
+      {
+        "term": "SIM Swapping",
+        "description": "Convincing a mobile carrier to transfer a victim's phone number to an attacker-controlled SIM card."
+      }
+    ]
+  },
+  {
+    "title": "6. Advanced & Emerging Attacks",
+    "items": [
+      {
+        "term": "Zero-Day Exploit",
+        "description": "Exploiting a software vulnerability that is still unknown to the vendor and has no patch yet."
+      },
+      {
+        "term": "Supply Chain Attack",
+        "description": "Compromising an organization indirectly via a trusted third-party vendor or trojanized software update."
+      },
+      {
+        "term": "Advanced Persistent Threat (APT)",
+        "description": "A stealthy, long-term targeted intrusion where attackers remain undetected in a network to exfiltrate data."
+      },
+      {
+        "term": "Insider Threat",
+        "description": "Abuse of legitimate access by current or former employees, contractors, or partners."
+      },
+      {
+        "term": "Drive-by Download",
+        "description": "Unwanted malware automatically downloaded simply by visiting a compromised web page."
+      },
+      {
+        "term": "Side-Channel Attack",
+        "description": "Extracting secret data by measuring physical side effects such as power draw, acoustic emissions, or timing."
+      },
+      {
+        "term": "AI / Prompt Injection",
+        "description": "Manipulating AI models with hidden or adversarial instructions to bypass guardrails or leak confidential data."
+      },
+      {
+        "term": "Deepfake Attacks",
+        "description": "Using AI-synthesized audio or video to impersonate individuals for fraud or social engineering."
+      }
+    ]
+  }
+]

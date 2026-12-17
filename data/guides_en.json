@@ -1,0 +1,2725 @@
+{
+  "sqli": {
+    "id": "sqli",
+    "source": "demo_SQLI/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Command Injection occurs whenever an application passes untrusted input to an OS shell (sh, bash, cmd.exe, or PowerShell). SQL Injection can escalate to OS commands in certain database configurations — for example via xp_cmdshell in Microsoft SQL Server or COPY ... TO PROGRAM in PostgreSQL — but that is an escalation path, not a prerequisite."
+      },
+      {
+        "type": "paragraph",
+        "text": "Other entry points for Command Injection (beyond a web form)"
+      },
+      {
+        "type": "paragraph",
+        "text": "Any place where external data eventually lands inside a shell command is a potential entry point:"
+      },
+      {
+        "type": "bullet",
+        "text": "HTTP headers and cookies: Not just input fields and URL parameters, but also User-Agent, Referer, X-Forwarded-For, or cookie values. If a web server or monitoring script passes a header to a CLI tool (for example for logging, geo-lookup, or blocking via iptables), it is immediately vulnerable."
+      },
+      {
+        "type": "bullet",
+        "text": "Filenames and file metadata: A classic real-world vector. The user uploads a file such as invoice;id;.pdf or an image with malicious EXIF metadata, after which the backend invokes a CLI tool such as ImageMagick, ffmpeg, exiftool, or zip through a shell."
+      },
+      {
+        "type": "bullet",
+        "text": "APIs and webhooks (JSON/XML): Modern backends without HTML forms are just as vulnerable if a field from a JSON request (for example a domain name, PDF title, or language code) ends up in a shell invocation."
+      },
+      {
+        "type": "bullet",
+        "text": "Second-order (delayed) injection: Input is first cleanly stored in a database (for example a profile name or company name), but hours later a cron job, reporting script, or backup script pulls that value from the database and concatenates it unfiltered into a bash command."
+      },
+      {
+        "type": "bullet",
+        "text": "CI/CD pipelines (Git): A branch name, tag, or commit message (such as a pull request from a fork) interpolated directly into a shell step in a GitHub Actions or GitLab CI workflow."
+      },
+      {
+        "type": "bullet",
+        "text": "IoT, routers, and embedded admin interfaces: Network appliances, IP cameras, and NAS devices are notorious for Command Injection because their lightweight web interfaces often invoke Linux commands (ping, ntpdate, wpa_supplicant) directly under the hood."
+      },
+      {
+        "type": "bullet",
+        "text": "Non-HTTP channels (email, DNS, DHCP, Bluetooth): A specially crafted hostname in a DHCP request, an email address processed by a mail server script, or a filename on a USB drive can trigger an underlying system script without a browser ever being involved."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes: Switch between Vulnerable (String Concatenation), Half Fix (Naive Blacklist) — where you can use the yellow Blacklist Bypass presets to demonstrate why blacklists fail — and Secure (Prepared Statements / OWASP)."
+      },
+      {
+        "type": "paragraph",
+        "text": "3 Scenarios & Live SQL Query Visualizer: Demonstrate Auth Bypass (Login Portal), UNION Exfiltration (Course Search), and Boolean Blind SQLi (Account Check including the Blind SQLi Detective), while the SQL query highlights injected code in red and commented-out parts with strikethrough live as you type."
+      },
+      {
+        "type": "paragraph",
+        "text": "Under the hood: Inspect the step-by-step Execution Trace, watch leaked tables light up in red in the Database Inspector, and walk through the Secure Code (OWASP) examples for Python, PHP, Node.js, and Java."
+      },
+      {
+        "type": "paragraph",
+        "text": "The SQL Injection (SQLi) Security Lab (sqli_security_lab.html) makes the core principle of injection attacks immediately visible: the exact moment user input stops being treated as data and becomes executable code (SQL commands). Because the SQL query updates live as you type, students see precisely how a single quote changes the entire meaning of a database statement."
+      },
+      {
+        "type": "paragraph",
+        "text": "The application connects three realistic web scenarios with an interactive query view and a built-in in-memory database:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of Vulnerable (String Concatenation), Half Fix (Naive Blacklist), and Secure (Prepared Statements / OWASP)",
+            "Demonstrates why filtering \"forbidden words\" is not a real solution and why separating code from data actually works."
+          ],
+          [
+            "3 Scenario tabs",
+            "Auth Bypass (Login Portal), UNION Exfiltration (Course Search), and Boolean Blind SQLi (Account Check with Blind SQLi Detective)",
+            "Builds complexity from direct authentication bypass to data theft and finally invisible extraction without error messages."
+          ],
+          [
+            "Live SQL Query Visualizer",
+            "The actual SQL statement with color coding: regular query, injected SQL (red), and commented-out sections (strikethrough)",
+            "Makes the syntactic mechanism of SQL injection (closing a string, manipulating logic, commenting out the remainder) immediately clear."
+          ],
+          [
+            "Execution Trace",
+            "Step-by-step log of input handling, any blacklist checks, and database execution",
+            "Shows what the application layer and the database engine each do separately with the request."
+          ],
+          [
+            "Database Inspector",
+            "Live view of all tables in the fictional university database; leaked tables highlight in red",
+            "Makes it immediately visible how an attack through an innocent search bar grants access to sensitive tables such as users and passwords."
+          ],
+          [
+            "Secure Code (OWASP)",
+            "Comparison between vulnerable and secure query construction in Python, PHP, Node.js, and Java",
+            "Translates theory into concrete coding patterns that students must apply themselves."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "paragraph",
+        "text": "The middle mode is deliberately designed as a teaching moment for common mistakes made by junior developers:"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable (String Concatenation): Pastes user input directly into the SQL string. Every syntactic manipulation succeeds."
+      },
+      {
+        "type": "bullet",
+        "text": "Half Fix (Naive Blacklist): Blocks or strips a fixed list of known attack keywords (such as OR, UNION, SELECT, --). Standard payloads fail, yet simple variations — such as mixed-case tricks, alternative syntax, or comment variants via the yellow Blacklist Bypass presets — break right through."
+      },
+      {
+        "type": "bullet",
+        "text": "Secure (Prepared Statements / OWASP): Sends the fixed query structure with placeholders (?) to the database first, and passes user input separately as a bound parameter. The database treats every quote or keyword strictly as literal text."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Start with a normal login attempt and the SQL Visualizer: Mode: Vulnerable | Scenario 1: Auth Bypass (Login Portal)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open sqli_security_lab.html via the Preview button and perform a regular login attempt using an existing account or an incorrect password."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point the class to the Live SQL Query Visualizer as you type. Show how the application constructs the query by concatenating strings: the input lands literally between two single quotes ('...') after WHERE username = and AND password =."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Demonstrate Authentication Bypass (logging in without a password): Mode: Vulnerable | Scenario 1: Auth Bypass."
+      },
+      {
+        "type": "paragraph",
+        "text": "Select an Auth Bypass preset (or slowly type the payload live character by character into the username field, for example admin' -- or ' OR '1'='1' --)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Pause before clicking Log In and discuss the colors in the Live SQL Query Visualizer:"
+      },
+      {
+        "type": "bullet",
+        "text": "The first single quote (') prematurely closes the username string."
+      },
+      {
+        "type": "bullet",
+        "text": "Everything after it turns red because the database now parses it as SQL code."
+      },
+      {
+        "type": "bullet",
+        "text": "The comment characters (--) strike through the entire password check behind it — the database ignores that condition completely."
+      },
+      {
+        "type": "paragraph",
+        "text": "Execute the attack and show that you are logged in as administrator without knowing the password."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Escalate from access to full data theft (UNION SQLi):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | Scenario 2: UNION Exfiltration (Course Search)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Scenario 2 (Course Search) and first search for a normal course to show that this feature is only supposed to display public course information."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, select the UNION Exfiltration preset and run it. Explain that the UNION SELECT operator appends the results of a second, attacker-chosen query to the normal search results (as long as the number of columns matches). Then open the Database Inspector and point out the tables highlighted in red: through a public course search bar, internal user records or password hashes from a completely different table have just been extracted."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Show Blind SQLi when the application returns no data:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | Scenario 3: Boolean Blind SQLi + Detective."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask the class the same critical question as with XXE: \"What if the application shows no search results or database errors at all, only 'Exists' or 'Does not exist'?\""
+      },
+      {
+        "type": "paragraph",
+        "text": "Open Scenario 3 (Account Check). Show that the page only returns a yes/no signal. Then use the Blind SQLi Detective to deduce a secret character by character based on true/false questions sent to the database (such as checking whether the first character of a password equals a specific value). This makes it tangible why merely hiding error messages (security by obscurity) does not fix SQL injection."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Show students why a blacklist filter fails:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Half Fix (Naive Blacklist) | Yellow Blacklist Bypass presets."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Half Fix (Naive Blacklist) and try the same standard Auth Bypass or UNION payload again. The Execution Trace shows that the attack is blocked. Ask the class whether this is good enough to deploy to production."
+      },
+      {
+        "type": "paragraph",
+        "text": "Then click one of the yellow Blacklist Bypass presets and run the attack again. The filter list is effortlessly bypassed and the attack succeeds once more. Emphasize the lesson: a defender must anticipate every possible SQL variant, encoding, and syntax trick, whereas an attacker only needs one overlooked variant."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Enable Prepared Statements and connect to real code:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Secure (Prepared Statements / OWASP) | Secure Code."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Secure (Prepared Statements / OWASP) and repeat both the standard payloads and the yellow Blacklist Bypass presets. Every attack is now rendered harmless."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point to the Live SQL Query Visualizer and Execution Trace: the query structure is fixed with placeholders (?) and the input ' OR '1'='1' -- is passed literally as the username to look up — there is simply no user with that name. Finally, open the Secure Code (OWASP) tab to show what parameterized queries look like in Python, PHP, Node.js, and Java."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why are an ORM (such as Hibernate, Prisma, or Entity Framework) and Prepared Statements still not always 100% airtight? The moment a developer falls back to a \"raw query\" or dynamically concatenates a table name or sort column (ORDER BY) — places where SQL does not allow ? placeholders — SQL injection returns. Those cases require a strict allowlist (a fixed list of permitted column names)."
+      },
+      {
+        "type": "bullet",
+        "text": "Why does Least Privilege for the database account remain important? Even if a web application contains just one vulnerable query, the database account determines the blast radius: an account with only SELECT privileges on public tables cannot execute DROP TABLE, create admin accounts, or read files from the database server."
+      },
+      {
+        "type": "bullet",
+        "text": "What fundamental pattern do CSRF, XXE, and SQLi share — and how do they differ? SQLi and XXE are both server-side parsing and interpretation flaws (data is mistakenly executed as code or instructions), whereas CSRF is a trust issue in authentication between browser and server. This makes a strong bridge at the end of a course series to compare different classes of web vulnerabilities."
+      }
+    ]
+  },
+  "cmdi": {
+    "id": "cmdi",
+    "source": "demo_CI/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes: Switch between Vulnerable (shell=True), Half Fix (Naive Blacklist) — where the yellow Blacklist Bypass presets ($(nl${IFS}/app/.en?), %0ahead${IFS}/etc/passw?) immediately show why blacklists fail — and Secure (shell=False + Allowlist / OWASP)."
+      },
+      {
+        "type": "paragraph",
+        "text": "3 Scenarios & Live Shell-Command Visualizer: Demonstrate In-Band Ping, Quote Breakout & Subshell in grep, and Blind CMDi (including a real 3-second sleep timer, file redirect > /var/www/public/pwn.txt, and OOB exfiltration to attacker.evil)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Under the hood: Follow the live Terminal & Execution Trace, inspect leaked (LEAKED) and created (CREATED) files in the Server Filesystem (/), watch OOB requests arrive on attacker.evil, and compare the Secure Code (OWASP) for Python, Node.js, PHP, and Java."
+      },
+      {
+        "type": "paragraph",
+        "text": "The Command Injection (CMDi) Security Lab (cmdi_security_lab.html) shows students what happens when a web application passes user input directly to an operating system shell (sh -c or cmd.exe). Whereas SQL injection targets the database, Command Injection gives an attacker direct control over the server itself."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface links the web tool directly to the underlying Linux shell, the filesystem, and the attacker server:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of Vulnerable (shell=True), Half Fix (Naive Blacklist), and Secure (shell=False + Allowlist / OWASP)",
+            "Shows the difference between blocking individual characters and completely disabling the shell interpreter."
+          ],
+          [
+            "3 Scenario tabs",
+            "In-Band Ping, Quote Breakout & Subshell in grep, and Blind CMDi",
+            "Progresses from direct terminal output to escaping quotes and finally invisible command execution."
+          ],
+          [
+            "Live Shell-Command Visualizer",
+            "The complete shell command with live color coding for the base command, user input, and injected shell operators",
+            "Makes it immediately visible how metacharacters (such as ;, &&, `...`, $(...)) break out of the intended command."
+          ],
+          [
+            "Terminal & Execution Trace",
+            "Step-by-step log of validation, shell parsing, and stdout/stderr output",
+            "Shows exactly how the shell splits and executes the string, and why shell=False skips that entire step."
+          ],
+          [
+            "Server Filesystem (/) & attacker.evil",
+            "Interactive file list with live status labels (LEAKED, CREATED) plus an OOB log server",
+            "Makes data theft, file manipulation, and outbound network traffic immediately tangible for the class."
+          ],
+          [
+            "Secure Code (OWASP)",
+            "Comparison between vulnerable and secure calls in Python, Node.js, PHP, and Java",
+            "Links the attack mechanism directly to safe OS APIs (subprocess with argument list, execFile, ProcessBuilder)."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable (shell=True): The web application concatenates user input into a single string and passes it to a command shell. All shell metacharacters are actively interpreted."
+      },
+      {
+        "type": "bullet",
+        "text": "Half Fix (Naive Blacklist): Blocks known commands and separators (such as ;, cat, spaces, or specific filenames). Standard payloads are stopped, but Linux shells offer countless alternatives — such as ${IFS} instead of spaces, a newline (%0a), alternative file readers (nl, head), and wildcards (?)."
+      },
+      {
+        "type": "bullet",
+        "text": "Secure (shell=False + Allowlist / OWASP): Launches the target binary directly with a fixed argument array without invoking a shell, combined with a strict allowlist on the input format (for example only valid IP addresses or hostnames)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Start with normal use of the network tool:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (shell=True) | Scenario 1: In-Band Ping."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open cmdi_security_lab.html via the Preview button and run a regular ping in Scenario 1 (In-Band Ping), for example to 8.8.8.8 or localhost."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point the class to the Live Shell-Command Visualizer and the Terminal & Execution Trace: the application builds a shell command by appending the entered IP address after ping and displays the terminal output back on the web page."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Demonstrate direct OS Command Injection:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (shell=True) | Scenario 1: In-Band Ping."
+      },
+      {
+        "type": "paragraph",
+        "text": "Select an In-Band attack preset or type a separator live after the IP address (such as ; id or && cat /etc/passwd)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Have the class look at the Live Shell-Command Visualizer first before executing it: the shell does not treat the separator as part of the IP address, but as the end of ping and the start of a new OS command. Run it, show the terminal output, and then click Server Filesystem (/) to show that the exfiltrated files are now marked as LEAKED."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Show that double quotes do not provide protection:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (shell=True) | Scenario 2: Quote Breakout and Subshell in grep."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Scenario 2 (grep), where the developer wrapped user input in double quotes hoping to prevent injection."
+      },
+      {
+        "type": "paragraph",
+        "text": "Demonstrate two breakout routes:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Quote Breakout: close the double quote prematurely and append a second command."
+      },
+      {
+        "type": "bullet",
+        "text": "Subshell injection: use $(...) inside double quotes. Point out to students that a Unix shell still evaluates command substitution inside double quotes, allowing system commands to run even without breaking out of the quotes."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Prove that hiding terminal output does not help (Blind CMDi):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (shell=True) | Scenario 3: Blind CMDi."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open Scenario 3 (Blind CMDi), where the web application no longer returns terminal output to the user — only a message confirming the request was processed. Walk through the three blind techniques one by one:"
+      },
+      {
+        "type": "bullet",
+        "text": "Time-based detection (sleep): run the sleep preset and let the class watch the real 3-second delay live. This confirms to an attacker that the server is executing commands blindly."
+      },
+      {
+        "type": "bullet",
+        "text": "Output redirection to the webroot: run the redirect preset that writes command output to /var/www/public/pwn.txt. Then open Server Filesystem (/) to show that the newly created file with status CREATED is now publicly accessible on the web server."
+      },
+      {
+        "type": "bullet",
+        "text": "Out-of-Band (OOB) exfiltration: run the OOB preset and switch to the attacker.evil tab to show that the server delivers sensitive output directly to the attacker via an outbound HTTP request."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Break the blacklist with shell alternatives:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Half Fix (Naive Blacklist) | Yellow Blacklist Bypass presets."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Half Fix (Naive Blacklist) and retry a regular attack from Scenario 1. The Execution Trace reports that suspicious characters or commands such as cat and ; were blocked."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, click the yellow Blacklist Bypass presets, such as $(nl${IFS}/app/.en?) and %0ahead${IFS}/etc/passw?. Explain each element:"
+      },
+      {
+        "type": "bullet",
+        "text": "${IFS} (Internal Field Separator) replaces a blocked space."
+      },
+      {
+        "type": "bullet",
+        "text": "%0a (a newline character) works just as well as a semicolon for the shell."
+      },
+      {
+        "type": "bullet",
+        "text": "nl and head read files without using the blocked word cat."
+      },
+      {
+        "type": "bullet",
+        "text": "The question mark (?) matches the blocked filename via shell globbing without typing it literally."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Enable shell=False and discuss the OWASP code:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Secure (shell=False + Allowlist / OWASP) | Secure Code."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Secure (shell=False + Allowlist / OWASP) and repeat both the standard attacks and the yellow bypass presets. All injections are now immediately rejected."
+      },
+      {
+        "type": "paragraph",
+        "text": "Highlight the two cooperating defense layers in the Execution Trace: input is first strictly validated against an allowlist, and the OS process is launched without a shell via an explicit argument list (the execve model). Conclude on the Secure Code (OWASP) tab to walk through the exact implementation in Python (subprocess.run([...], shell=False)), Node.js (execFile), PHP, and Java (ProcessBuilder)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Is shell=False by itself always enough to eliminate every risk? No — it prevents Command Injection, but not automatically Argument Injection. If a user can supply a value to grep, git, or tar that starts with a hyphen (-), the program may interpret it as a flag or option (such as overwriting an output file). Therefore, always combine shell=False with strict input validation (allowlist) and the -- option terminator whenever supported."
+      },
+      {
+        "type": "bullet",
+        "text": "Why is invoking OS commands often a red flag in code reviews in the first place? For many tasks where developers quickly shell out to ping, curl, zip, or imagemagick, safe native libraries already exist in the programming language itself. Avoiding external OS processes directly shrinks the attack surface."
+      },
+      {
+        "type": "bullet",
+        "text": "How does Command Injection relate to XXE and SQL Injection as a common thread throughout the course? All three arise because untrusted user input enters the same channel as control instructions for an underlying engine (SQL parser, XML parser, or OS shell). The robust fix always follows the same architectural principle: never rely on a blacklist to scrub dangerous patterns — structurally separate data from instructions."
+      }
+    ]
+  },
+  "xxe": {
+    "id": "xxe",
+    "source": "demo_XXE/instructie.docx",
+    "blocks": [
+      {
+        "type": "bullet",
+        "text": "3 Security Modes: Switch live between Vulnerable Parser, External Entities Disabled (which clearly shows that the Billion Laughs XML Bomb still works), and DTD Completely Blocked (OWASP)."
+      },
+      {
+        "type": "bullet",
+        "text": "6 Presets & Live XML Editor: Immediately test regular XML, file:// leaks (/etc/passwd, db_secrets.ini), internal Cloud SSRF, Blind XXE (with live arrival on the attacker.evil OOB tab), and the XML Bomb with a memory usage bar. You can also paste any other path from Tab 2 (such as file:///app/data/exam_grades.csv) live into the XML editor."
+      },
+      {
+        "type": "bullet",
+        "text": "Under the hood: Follow step by step what the parser does, watch leaked files light up in red, and immediately show the secure code examples for Python, Java, .NET, and PHP."
+      },
+      {
+        "type": "paragraph",
+        "text": "The XXE Security Lab (xxe_security_lab.html) shows students step by step how an innocent data format (XML) turns into a powerful attack vector as soon as an XML parser processes Document Type Definitions (DTDs) and external entities. The demo follows a deliberate pedagogical progression: from normal use to reading local files, internal network requests (SSRF), invisible data exfiltration (Blind XXE), Denial-of-Service (Billion Laughs), and finally the proper OWASP defense in real programming languages."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface links the attacker's visible input directly to what happens on the server, in the filesystem, and on the network:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of Vulnerable Parser, External Entities Disabled, and DTD Completely Blocked (OWASP)",
+            "Clarifies the crucial difference between a partial fix (disabling external entities) and a complete fix (disabling DTDs altogether)."
+          ],
+          [
+            "6 Presets & Live XML Editor",
+            "Ready-made XML payloads that you can modify live during the lecture",
+            "Saves typing time in class and proves with a single live edit that the parser works dynamically rather than being \"hardcoded\"."
+          ],
+          [
+            "Parser Trace (under the hood)",
+            "Step-by-step log of how the XML parser reads the DTD, resolves entities, and substitutes values",
+            "Shows students where in the processing pipeline things go wrong — even before the application logic touches the XML itself."
+          ],
+          [
+            "Virtual Filesystem & Internal Network (Tab 2)",
+            "Overview of server files (such as /etc/passwd, db_secrets.ini, exam_grades.csv) and internal endpoints; leaked files light up in red",
+            "Makes the impact visually tangible and gives students concrete targets to test themselves."
+          ],
+          [
+            "OOB Server (attacker.evil tab)",
+            "Simulated attacker web server logging outbound HTTP requests",
+            "Essential for explaining Blind XXE: the application displays no error or data, yet the server quietly sends secrets out the back door."
+          ],
+          [
+            "Code Comparison (Python, Java, .NET, PHP)",
+            "Vulnerable configuration side by side with the secure OWASP implementation",
+            "Bridges theory and exploit to secure software development in practice."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "paragraph",
+        "text": "Before starting, make sure you have the three modes clear in mind, because the middle mode delivers the biggest \"aha moment\" of the lecture:"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable Parser: Permits DTDs, internal entities, and external entities (SYSTEM with file:// and http://). All attacks succeed."
+      },
+      {
+        "type": "bullet",
+        "text": "External Entities Disabled: Blocks SYSTEM references to files and URLs. File disclosure, SSRF, and Blind XXE fail, but internal DTD entity expansion still works — allowing the Billion Laughs XML Bomb to take down the server anyway."
+      },
+      {
+        "type": "bullet",
+        "text": "DTD Completely Blocked (OWASP): Rejects every DOCTYPE declaration right at the gate. Both XXE and the XML Bomb are completely prevented."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "With the sequence below, you gradually build up the complexity and challenge students halfway through with a seemingly safe fix that still breaks."
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Show the normal application first"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable Parser | Preset: Regular XML."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open xxe_security_lab.html via the Preview button and select the Regular XML preset. Send the request."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point students to the Parser Trace: the server receives valid XML, parses the fields, and returns a normal response. Explain that in practice XML parsers handle SOAP APIs, SAML login assertions, invoice uploads, and even file formats that are XML under the hood (such as .svg, .docx, and .xlsx)."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Demonstrate In-Band XXE (reading local files)"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable Parser | Presets: /etc/passwd and db_secrets.ini."
+      },
+      {
+        "type": "paragraph",
+        "text": "Select the /etc/passwd preset and examine the XML in the editor before clicking Send. Explain the two building blocks:"
+      },
+      {
+        "type": "bullet",
+        "text": "The DOCTYPE declaration defines a custom entity using the SYSTEM keyword and a file:// path."
+      },
+      {
+        "type": "bullet",
+        "text": "Further down in the XML, that entity is referenced, causing the parser to replace the reference with the literal contents of the file on the server."
+      },
+      {
+        "type": "paragraph",
+        "text": "Send the request and repeat with db_secrets.ini. Then click Tab 2 (Virtual Filesystem) to show that the leaked files are now highlighted in red. Emphasize that the application code itself never opened any file: the XML parser did so during parsing."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Prove it works dynamically with a live edit"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable Parser | Live edit in the editor."
+      },
+      {
+        "type": "paragraph",
+        "text": "Stay briefly in Tab 2 and point out the file /app/data/exam_grades.csv (or tentamencijfers.csv depending on the lab filesystem). Return to the XML editor and replace the file:// path live in front of the class with that file path."
+      },
+      {
+        "type": "paragraph",
+        "text": "Send the modified XML. This interactive moment always lands well in the lecture hall: students immediately see that any locally readable file within the server process's permissions can be retrieved this way."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Escalate from local files to the internal network (SSRF)"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable Parser | Preset: Internal Cloud SSRF."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask: \"What if there are no interesting files on local disk, or the server runs in a cloud environment?\" Select the Internal Cloud SSRF preset."
+      },
+      {
+        "type": "paragraph",
+        "text": "Show that the protocol in the SYSTEM entity changed from file:// to http://, targeting an internal network or cloud metadata address sitting behind a firewall from the internet. Send the request and show in the Parser Trace that the vulnerable web server now acts as a proxy, fetching internal API keys or credentials on the attacker's behalf."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Show Blind XXE (Out-of-Band exfiltration)"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable Parser | Preset: Blind XXE + attacker.evil tab."
+      },
+      {
+        "type": "paragraph",
+        "text": "Raise the classic student objection: \"Why don't we just stop echoing the parsed XML back in the HTTP response?\""
+      },
+      {
+        "type": "paragraph",
+        "text": "Select Blind XXE and send the request. Point out that the server's normal response indeed no longer displays any secret data. Then switch to the attacker.evil (OOB server) tab. The stolen secret still appears in the attacker's log, because the parser used an external DTD to fire an outbound HTTP request to the attacker's server with the read data embedded in the URL."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Break the 'partial fix' with the Billion Laughs XML Bomb"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: External Entities Disabled | Preset: first /etc/passwd, then XML Bomb."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to External Entities Disabled. Re-run the /etc/passwd or SSRF preset and show that the attack is now cleanly blocked. Ask the class: \"Are we safe now?\""
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, load the XML Bomb (Billion Laughs) preset and send it. Point to the memory usage bar shooting straight to the top. Explain why this still works despite the block: the XML Bomb uses no external files or URLs, only nested internal entities that multiply exponentially (a payload under 1 KB expands to gigabytes in RAM)."
+      },
+      {
+        "type": "paragraph",
+        "text": "7. Enable the OWASP fix and review the code"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: DTD Completely Blocked (OWASP) | Code Comparison."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to DTD Completely Blocked (OWASP). Re-run both an XXE attack and the XML Bomb: both are immediately cut off as soon as the parser sees a DOCTYPE declaration."
+      },
+      {
+        "type": "paragraph",
+        "text": "Finally, open the Code Comparison and briefly walk through Python (defusedxml), Java (disallow-doctype-decl), .NET (DtdProcessing.Prohibit), and PHP. Emphasize that trying to filter XML yourself with regular expressions is error-prone — the secure fix always belongs in the parser configuration itself."
+      },
+      {
+        "type": "paragraph",
+        "text": "Strong closing discussion questions for the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why are image and document uploads a hidden XXE risk? Many developers assume they \"don't use XML\", while an uploaded .svg image, a .docx document, or an RSS feed is quietly processed by an XML parser on the server behind the scenes."
+      },
+      {
+        "type": "bullet",
+        "text": "Does switching to JSON solve this problem? Yes, JSON inherently has no DTDs or entity references. However, a subtle real-world pitfall remains: some API frameworks still silently accept XML based on the Content-Type header (application/xml), even when the frontend always sends JSON."
+      },
+      {
+        "type": "bullet",
+        "text": "Why does the Principle of Least Privilege (restricted OS permissions) help as an extra defense layer? Running the web server under a minimal service account instead of root limits the blast radius if an outdated XML library ever turns out to be vulnerable — protecting sensitive system files and blocking unnecessary outbound network connections (egress filtering) removes much of the impact."
+      }
+    ]
+  },
+  "xss-pro": {
+    "id": "xss-pro",
+    "source": "demo_CSS/instructie_techforum.docx",
+    "blocks": [
+      {
+        "type": "bullet",
+        "text": "3 Live Security Modes: Switch between 1. Vulnerable (innerHTML), 2. Partial Fix (Blacklist) (clearly demonstrating that filtering only <script> tags is easily bypassed), and 3. Secure (OWASP) to show with the exact same forum posts the difference between unsafe rendering, fragile blacklists, and full output encoding with Defense-in-Depth."
+      },
+      {
+        "type": "bullet",
+        "text": "Realistic 2-Tab Forum Setup & 6 Presets: Open the HTML file simultaneously in two separate Chrome tabs — Tab 1 as John (User) and Tab 2 as Administrator (Admin) — which synchronize live via localStorage. Instantly test a regular post, <script> cookie theft, <img onerror> and <details ontoggle> bypasses, a DOM phishing form, and <style> CSS injection."
+      },
+      {
+        "type": "bullet",
+        "text": "Role-Based Inspection Panels: On John's tab, only the collector.demo Attacker Console and shared Forum Database appear, while on Administrator's tab the forum renders full-width with the XSS Processing & Security Pipeline, the Live DOM & Output-Encoding Inspector, and the Code Comparison (OWASP A03) underneath."
+      },
+      {
+        "type": "paragraph",
+        "text": "The TechForum Stored XSS & CSS Injection Simulator (techforum_xss_demo.html) makes a classic vulnerability from OWASP A03 (Injection) tangible: whenever a web application stores untrusted user input in a database and renders it to other visitors via an unsafe DOM sink (innerHTML) without context-aware encoding, the browser can no longer distinguish between data and executable code. A single forum post by a regular user turns into a persistent attack that runs automatically inside the session of every visitor — including a logged-in administrator with elevated privileges."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The simulation automatically separates the attacker perspective from the victim/admin perspective based on the selected user in each tab, and directly connects posted messages to what happens under the hood in the DOM and HTTP headers:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of 1. Vulnerable (innerHTML), 2. Partial Fix (Blacklist), and 3. Secure (OWASP) plus Reset forum",
+            "Makes the difference tangible between no defense, a false fix based on regex blacklists, and true OWASP prevention; changes sync immediately across both tabs."
+          ],
+          [
+            "Session & Cookie bar",
+            "User selector (John or Administrator), active document.cookie value, and HttpOnly and CSP status badges",
+            "Shows per Chrome tab which session cookie the user is logged in with and immediately illustrates how HttpOnly shields the session cookie from JavaScript in secure mode."
+          ],
+          [
+            "TechForum & 6 Presets",
+            "Reply form with 6 pre-filled test messages, self-suppression checkbox for John, and the live message feed",
+            "Saves typing in class, lets students edit HTML/JS/CSS live, and ensures an attack posted by John only fires once Administrator views the forum."
+          ],
+          [
+            "Attacker Console (collector.demo) & Forum Database (John only)",
+            "Simulated external receiver for stolen cookies and phished passwords plus a live table showing the raw strings stored in the database",
+            "Makes the impact of Stored XSS directly visible on the attacker's side (without real network requests) and proves the raw payload persists in the database."
+          ],
+          [
+            "XSS Security Pipeline & DOM Inspector (Administrator only)",
+            "4-step evaluation of the latest post alongside a terminal view of raw DB data, applied filtering, DOM sink, and HTTP headers",
+            "Shows students step by step where in the processing chain security succeeds or fails, and which exact characters textContent neutralizes."
+          ],
+          [
+            "Code Comparison (Administrator only)",
+            "Three columns side by side: Vulnerable (innerHTML), Partial Fix (Regex blacklist), and Secure (JavaScript textContent, PHP htmlspecialchars, Python/Jinja2, HttpOnly & CSP)",
+            "Bridges the live exploit to robust software development and server configuration in mainstream web frameworks."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "paragraph",
+        "text": "Before starting, it helps to keep the distinction between the three modes crystal clear — Mode 2 in particular creates a strong classroom takeaway:"
+      },
+      {
+        "type": "bullet",
+        "text": "1. Vulnerable (innerHTML): The application stores user input and inserts it raw into the DOM via innerHTML, actively executing <script> tags as well. Both HttpOnly and Content-Security-Policy (CSP) are off, so any executed script can immediately read document.cookie and exfiltrate it to collector.demo."
+      },
+      {
+        "type": "bullet",
+        "text": "2. Partial Fix (Blacklist): A common real-world mistake: the application strips only <script>...</script> tags with a regular expression, yet still renders via innerHTML. A classic <script> attack appears fixed, but all alternative HTML and CSS vectors (<img onerror>, <details ontoggle>, DOM phishing, and <style>) walk straight through."
+      },
+      {
+        "type": "bullet",
+        "text": "3. Secure (OWASP): The application completely separates code from data by using the safe DOM sink textContent, so <, >, \", and ' always display as plain text. As additional Defense-in-Depth, HttpOnly (causing document.cookie to show only theme=dark) and CSP (default-src 'self'; script-src 'self'; style-src 'self') are enabled."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "Using the sequence below, you first establish a realistic 2-user setup, escalate the attacks from cookie theft to phishing and CSS defacement, break the naive blacklist halfway through, and finish with the full OWASP defense."
+      },
+      {
+        "type": "bullet",
+        "text": "Set up two Chrome tabs and demonstrate normal forum usage"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (innerHTML) | Tab 1: John (User) & Tab 2: Administrator (Admin) | Preset: 1. Regular message. Open techforum_xss_demo.html in two separate Chrome tabs (and optionally drag them side by side in two windows). Leave Tab 1 on John (User) and switch Tab 2 via the dropdown at the top to Administrator (Admin). Immediately point out the role difference between the two screens: John sees his attacker console collector.demo next to the forum, while Administrator sees a clean forum view with technical inspection and code panels below. Also point out the different session cookies in the session bar (usr_jan_74829 vs. the sensitive ADM_SECRET_TOKEN_99410). On Tab 1, click 1. Regular message and post it. Show that the reply appears instantly in Tab 2 with no alerts — everything behaves like a normal forum."
+      },
+      {
+        "type": "bullet",
+        "text": "Execute Stored XSS via a <script> tag and steal the Admin session cookie"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (innerHTML) | Tab 1 → Tab 2 | Preset: 2. <script> Cookie theft. On Tab 1 (John), select 2. <script> Cookie theft and inspect the textarea contents before submitting: a hidden <script> block that reads document.cookie and sends it to demoCollector(...), disguised with harmless text. Keep the checkbox Suppress execution for author John checked and click Post message to forum. Point to the Forum Database on the right of John's view: the raw <script> code is now permanently stored. Now switch to Tab 2 (Administrator) to view the forum as admin. The instant Tab 2 renders the new message, the script executes inside Administrator's browser session. Switch back to Tab 1 (John): session_id=ADM_SECRET_TOKEN_99410; role=admin has just arrived in collector.demo. Emphasize the core principle of Stored XSS: John never had to send Administrator a malicious link; simply opening the forum was enough."
+      },
+      {
+        "type": "bullet",
+        "text": "Escalate to DOM phishing and CSS injection (<style>)"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (innerHTML) | Tab 1 → Tab 2 | Presets: 5. Fake login form (DOM) and 6. CSS injection (<style>). Ask the class: \"Suppose an attacker cannot steal a cookie — what else can they do with HTML and CSS injection on a forum?\""
+      },
+      {
+        "type": "bullet",
+        "text": "As John, post 5. Fake login form (DOM) and look at Tab 2 (Administrator). Right in the middle of the forum replies, a convincing \"TechForum session about to expire\" notice appears with a password field. As Administrator, type a fake password and click Log in again: the password immediately appears in collector.demo on John's tab."
+      },
+      {
+        "type": "bullet",
+        "text": "Next, post 6. CSS injection (<style>) and check Tab 2 again. Without a single line of JavaScript, the TechForum logo turns red and a red warning banner appears above the message list via ::before (CSS defacement). This makes clear that injection is not limited to JavaScript: unsanitized <style> tags can completely distort a page or deceive users."
+      },
+      {
+        "type": "bullet",
+        "text": "Break the 'partial fix' with a blacklist bypass"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 2. Partial Fix (Blacklist) | Tab 1 → Tab 2 | Presets: first 2, then 3 and 4. Click Reset forum (both tabs neatly keep their respective users) and switch at the top to 2. Partial Fix (Blacklist). Explain that a developer quickly added a regex that removes all <script> tags."
+      },
+      {
+        "type": "bullet",
+        "text": "As John, post 2. <script> Cookie theft again and check Tab 2. Administrator's forum displays [<script> removed by blacklist] and collector.demo stays empty. Ask the class: \"Is the forum safe now?\""
+      },
+      {
+        "type": "bullet",
+        "text": "Next, select 3. <img onerror> Bypass (or 4. <details ontoggle> Bypass) on Tab 1 and post it. Check Tab 2 and then collector.demo on Tab 1: the Admin cookie has been stolen again! Because the word <script> never appears, the regex lets the event handlers onerror and ontoggle (as well as <style> tags) pass straight through."
+      },
+      {
+        "type": "bullet",
+        "text": "Analyze the root cause under the hood as Administrator"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 2. Partial Fix (Blacklist) | Tab 2: Administrator (Admin) | Bottom panels. Scroll down on Tab 2 (Administrator) to the two technical inspection panels:"
+      },
+      {
+        "type": "bullet",
+        "text": "In the XSS Processing & Security Pipeline, step 2 (BYPASSED!), step 3 (EXECUTED! via innerHTML), and step 4 (HttpOnly + CSP: OFF) are highlighted in red."
+      },
+      {
+        "type": "bullet",
+        "text": "In the Live DOM & Output-Encoding Inspector, students see side by side what is stored in the database ([1]), what remains after the filter ([2]), which DOM sink was used (element.innerHTML), and that both HttpOnly and Content-Security-Policy are missing from the headers ([4])."
+      },
+      {
+        "type": "bullet",
+        "text": "Activate the OWASP fix and compare the behavior live"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 3. Secure (OWASP) | Tab 2: Administrator (Admin) & Tab 1: John. Switch at the top to 3. Secure (OWASP) without resetting the forum. Show the class immediately what happens to all previously posted payloads on Tab 2: the <img onerror> attack, the fake login form, and the <style> defacement are all instantly neutralized and appear literally as readable plain text with a green badge Safely encoded (textContent). Also highlight two additional changes on Tab 2:"
+      },
+      {
+        "type": "bullet",
+        "text": "In the top session bar, HttpOnly: ON and CSP: ON are active, and document.cookie no longer exposes the Admin token — only theme=dark."
+      },
+      {
+        "type": "bullet",
+        "text": "In the DOM Inspector, all special characters have been converted to safe HTML entities (&lt;, &gt;, &quot;), the sink changed to element.textContent, and the HTTP headers are hardened."
+      },
+      {
+        "type": "bullet",
+        "text": "Connect the simulation to secure production code"
+      },
+      {
+        "type": "paragraph",
+        "text": "Tab 2: Administrator (Admin) | Code Comparison (OWASP A03). Finally, scroll down on Tab 2 to the Code Comparison and briefly walk through the three columns. Emphasize that the principle is identical in every stack — separate code from data on output: textContent in the browser, htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') in PHP, or automatic template escaping like {{ msg }} in Python/Jinja2, reinforced with HttpOnly, Secure, SameSite, and a strict Content-Security-Policy."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Is the HttpOnly flag on a session cookie sufficient protection against XSS on its own? No. HttpOnly only stops JavaScript from reading the session cookie directly via document.cookie (as in Presets 2, 3, and 4). An XSS attacker can still inject a fake login form into the page (Preset 5), deface the UI with <style> (Preset 6), or use fetch() to perform unauthorized admin actions on behalf of the logged-in administrator, because the browser automatically attaches the HttpOnly cookie to those requests."
+      },
+      {
+        "type": "bullet",
+        "text": "Why does OWASP recommend context-aware output encoding rather than stripping forbidden characters on storage? Blacklists (like stripping <script>) always lag behind new HTML tags and event handlers. Moreover, the right encoding depends on where data is rendered: text inside an HTML element needs HTML encoding, whereas input inside a URL parameter or JavaScript string follows different rules. Storing clean data and encoding contextually at output time (or using a proven allowlist sanitizer like DOMPurify when rich HTML is required) prevents both bypasses and corrupted data."
+      },
+      {
+        "type": "bullet",
+        "text": "How does this Stored XSS demo differ from Reflected XSS, and why is the impact on a forum often greater? In Reflected XSS, the payload lives in a URL or form request and the victim must first be tricked into clicking a malicious link. In Stored XSS, the payload is saved inside the application's own database, automatically hitting every legitimate visitor and administrator who later opens the forum with no suspicious link required."
+      }
+    ]
+  },
+  "xss-basic": {
+    "id": "xss-basic",
+    "source": "demo_CSS/instructie_forum.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the 2-tab demonstration"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1 (Attacker): Open forum.html in your first tab. By default it is set to John (User) with session cookie session_id=usr_jan_74829; role=user."
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2 (Victim): Open forum.html in a second tab and choose Administrator (Admin) from the dropdown in the top right. This tab now receives its own session with the secret admin cookie session_id=ADM_SECRET_TOKEN_99410; role=admin."
+      },
+      {
+        "type": "bullet",
+        "text": "Run the attack: Return to Tab 1, paste an XSS payload into the textarea (or use the preset dropdown at the bottom of the page), and click Post message."
+      },
+      {
+        "type": "bullet",
+        "text": "Observe the effect: Next, click Tab 2 (the administrator's tab). As soon as this tab gains focus, the stored message loads inside the administrator's session and fires the malicious script with access to ADM_SECRET_TOKEN_99410."
+      },
+      {
+        "type": "bullet",
+        "text": "Show the fix: Click Switch to Secure mode in the top right and click Reset forum. In this mode the application uses textContent instead of innerHTML, safely rendering the exact same payload as plain text."
+      }
+    ]
+  },
+  "csrf-sim": {
+    "id": "csrf-sim",
+    "source": "demo_CSRF/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "The demo simulates a real browser session in a single screen so students immediately see how the core definition works: the user's browser (target is user system) silently invokes a server function (programmatic functions on a web server) through a completely unrelated website (hiding the request on a page not related to the server)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface consists of four linked components that together reveal what a user normally never sees:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it simulates",
+            "Learning objective"
+          ],
+          [
+            "Top bar (Security Mode & Cookie Jar)",
+            "Browser settings and stored session cookies",
+            "Shows students that the browser automatically stores cookies per domain and switches live between vulnerable and protected modes."
+          ],
+          [
+            "Left panel (mybank.com)",
+            "The legitimate web application with a logged-in user (John Doe)",
+            "Shows the \"programmatic function\" (money transfer) and the immediate consequence of an attack via the balance and transaction list."
+          ],
+          [
+            "Right panel (free-prizes.com)",
+            "An unrelated, malicious website in a second tab",
+            "Contains two hidden attack vectors: an invisible POST form behind an enticing button and a hidden img tag firing a GET request. Both include expandable HTML source code."
+          ],
+          [
+            "Bottom panel (HTTP & Server Inspector)",
+            "The network traffic and server logic under the hood",
+            "Makes visible which Origin, Cookie, and optional CSRF token the browser sends and why the server accepts or rejects the request."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "With the sequence below, you build up the narrative: first the normal situation, then the attack, next the root cause under the hood, and finally the two primary defense mechanisms."
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Start the demo and show normal banking usage: Mode: Vulnerable | Status: Logged in as John Doe."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open csrf_demo.html via the Preview button. First point to the Cookie Jar at the top: show that John Doe is logged in to mybank.com and that his browser therefore holds an active session cookie."
+      },
+      {
+        "type": "paragraph",
+        "text": "On the left panel (mybank.com), perform a small, legitimate transfer. Look at the HTTP Inspector at the bottom together with the class: the request comes from Origin: mybank.com, the session cookie is attached automatically, and the server approves the transaction."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Launch the CSRF attack from the unrelated site: Mode: Vulnerable | Right panel: free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Explain that John leaves his banking tab open and clicks a link to free-prizes.com in another tab. Click the tempting action button on the right (the hidden POST attack)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Have the class look immediately to the left: the balance on mybank.com drops and an unauthorized transfer to the attacker appears, without John ever filling out a bank form. Next, test the second vector as well (the hidden img tag firing a GET request) to show that a victim sometimes does not even have to click — merely loading a page is enough if a server allows state changes via GET."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Open the source code and analyze the HTTP Inspector: Connection to the lecture definition."
+      },
+      {
+        "type": "paragraph",
+        "text": "Expand the HTML source code on free-prizes.com. Show how the attacker hides the request inside plain HTML (hidden input fields or an invisible image pointing at mybank.com's transfer endpoint)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Then point to the HTTP Inspector at the bottom and highlight the essence of CSRF:"
+      },
+      {
+        "type": "bullet",
+        "text": "The Origin is free-prizes.com, not the bank."
+      },
+      {
+        "type": "bullet",
+        "text": "Yet the user's browser automatically attaches mybank.com's session cookie to the request, simply because the request is addressed to that domain."
+      },
+      {
+        "type": "bullet",
+        "text": "The server only checks for a valid cookie and cannot tell whether John intended this action himself."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Prove that CSRF rides on the user's session: Mode: Vulnerable | Status: Log out."
+      },
+      {
+        "type": "paragraph",
+        "text": "Click Log out at the top so the session cookie disappears from the Cookie Jar. Repeat the click on free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Show in the Inspector that the attack now fails: without a session cookie, mybank.com rejects the request. This makes tangible why the target is the user's system/browser session, and why the attacker never needs to hack the server directly. Then log John back in for the defense steps."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Demonstrate defense 1: Anti-CSRF Token: Mode: CSRF Token | Status: Logged in."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to CSRF Token. First make a normal transfer on the left to show that mybank.com includes a unique, secret token from its own form."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, click the attack button on free-prizes.com again. The attack is now blocked. Point to the Inspector: the session cookie was still sent along, but the external site cannot read or guess mybank.com's secret token, so the server rejects the request."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Demonstrate defense 2: SameSite=Strict cookie: Mode: SameSite=Strict | Status: Logged in."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to SameSite=Strict and repeat the attack from free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point out the difference in the HTTP Inspector: whereas with the CSRF token the server stopped the attack, now the browser itself intervenes. Because the request originates from a different domain (free-prizes.com), the browser refuses to send the session cookie to mybank.com at all."
+      },
+      {
+        "type": "paragraph",
+        "text": "Great check-in question at the end of the demo: ask students why HTTPS (SSL/TLS) would not have stopped the attack in step 2. The answer ties the entire lesson together: the traffic between John and his bank is fully encrypted and legitimate in transit, but the flaw is that the browser authenticates an unwanted cross-site request on John's behalf using his session cookie."
+      },
+      {
+        "type": "paragraph",
+        "text": "To run CSRF for real across two separate Chrome tabs (with real browser cookies, real cross-site HTTP requests, and visible proof in Chrome DevTools), two standalone .html files opened via file:// are not enough — Chrome will not send real domain cookies or enforce SameSite rules."
+      },
+      {
+        "type": "paragraph",
+        "text": "The cleanest classroom setup is a single small Python script (with zero external dependencies) that launches two distinct sites simultaneously:"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1 (The Bank): http://localhost:8001"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2 (The Attacker): http://127.0.0.1:8002"
+      },
+      {
+        "type": "paragraph",
+        "text": "Because localhost and 127.0.0.1 are different hostnames, Chrome treats requests from Tab 2 to Tab 1 as genuine cross-site traffic. At the same time, Chrome considers localhost a trustworthy secure context, allowing both SameSite=None; Secure (vulnerable mode) and SameSite=Strict (protected mode) to work without HTTPS certificates."
+      },
+      {
+        "type": "paragraph",
+        "text": "How to run the demo in 2 real Chrome tabs"
+      },
+      {
+        "type": "bullet",
+        "text": "Start the script in a terminal or command prompt:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Bash"
+      },
+      {
+        "type": "paragraph",
+        "text": "python csrf_2tabs_demo.py"
+      },
+      {
+        "type": "paragraph",
+        "text": "(On macOS/Linux, use python3 csrf_2tabs_demo.py if needed.)"
+      },
+      {
+        "type": "bullet",
+        "text": "Open 2 tabs in a regular Chrome window (not Incognito, because Incognito blocks third-party cookies by default for hidden iframes and <img> tags):"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1: http://localhost:8001 (MyBank.com)"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2: http://127.0.0.1:8002 (Free-Prizes.com) — optionally place them side by side in two windows so students watch the balance drop live."
+      },
+      {
+        "type": "bullet",
+        "text": "Log in on Tab 1: click Log In (John Doe) in mode 1. Vulnerable. Show in Chrome DevTools (F12 → Application → Cookies → http://localhost:8001) that a real HttpOnly cookie mijnbank_sessie (or mybank_session) is stored."
+      },
+      {
+        "type": "bullet",
+        "text": "Launch the attack in Tab 2: optionally open F12 → Network in Tab 2 and click Claim your €500 gift card now!."
+      },
+      {
+        "type": "bullet",
+        "text": "In the Network tab you will see a real POST request to localhost:8001/transfer returning status 200."
+      },
+      {
+        "type": "bullet",
+        "text": "Switch back to Tab 1 (or look at the adjacent window): the balance has dropped live to €2,000 and the Server Inspector shows that Chrome automatically attached the cookie despite Origin: http://127.0.0.1:8002."
+      },
+      {
+        "type": "bullet",
+        "text": "Test the defenses live in Tab 1:"
+      },
+      {
+        "type": "bullet",
+        "text": "Click 2. CSRF Token and repeat the click in Tab 2 → HTTP 403. Point out to students that Chrome still sent the cookie, but the server rejected the request because the secret token was missing."
+      },
+      {
+        "type": "bullet",
+        "text": "Click 3. SameSite=Strict and repeat the click in Tab 2 → HTTP 401. Show in the Server Inspector (and in Chrome DevTools → Network → Request Headers) that Chrome itself now omits the Cookie header completely."
+      }
+    ]
+  },
+  "csrf-2tabs": {
+    "id": "csrf-2tabs",
+    "source": "demo_CSRF/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "The demo simulates a real browser session in a single screen so students immediately see how the core definition works: the user's browser (target is user system) silently invokes a server function (programmatic functions on a web server) through a completely unrelated website (hiding the request on a page not related to the server)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface consists of four linked components that together reveal what a user normally never sees:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it simulates",
+            "Learning objective"
+          ],
+          [
+            "Top bar (Security Mode & Cookie Jar)",
+            "Browser settings and stored session cookies",
+            "Shows students that the browser automatically stores cookies per domain and switches live between vulnerable and protected modes."
+          ],
+          [
+            "Left panel (mybank.com)",
+            "The legitimate web application with a logged-in user (John Doe)",
+            "Shows the \"programmatic function\" (money transfer) and the immediate consequence of an attack via the balance and transaction list."
+          ],
+          [
+            "Right panel (free-prizes.com)",
+            "An unrelated, malicious website in a second tab",
+            "Contains two hidden attack vectors: an invisible POST form behind an enticing button and a hidden img tag firing a GET request. Both include expandable HTML source code."
+          ],
+          [
+            "Bottom panel (HTTP & Server Inspector)",
+            "The network traffic and server logic under the hood",
+            "Makes visible which Origin, Cookie, and optional CSRF token the browser sends and why the server accepts or rejects the request."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "With the sequence below, you build up the narrative: first the normal situation, then the attack, next the root cause under the hood, and finally the two primary defense mechanisms."
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Start the demo and show normal banking usage: Mode: Vulnerable | Status: Logged in as John Doe."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open csrf_demo.html via the Preview button. First point to the Cookie Jar at the top: show that John Doe is logged in to mybank.com and that his browser therefore holds an active session cookie."
+      },
+      {
+        "type": "paragraph",
+        "text": "On the left panel (mybank.com), perform a small, legitimate transfer. Look at the HTTP Inspector at the bottom together with the class: the request comes from Origin: mybank.com, the session cookie is attached automatically, and the server approves the transaction."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Launch the CSRF attack from the unrelated site: Mode: Vulnerable | Right panel: free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Explain that John leaves his banking tab open and clicks a link to free-prizes.com in another tab. Click the tempting action button on the right (the hidden POST attack)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Have the class look immediately to the left: the balance on mybank.com drops and an unauthorized transfer to the attacker appears, without John ever filling out a bank form. Next, test the second vector as well (the hidden img tag firing a GET request) to show that a victim sometimes does not even have to click — merely loading a page is enough if a server allows state changes via GET."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Open the source code and analyze the HTTP Inspector: Connection to the lecture definition."
+      },
+      {
+        "type": "paragraph",
+        "text": "Expand the HTML source code on free-prizes.com. Show how the attacker hides the request inside plain HTML (hidden input fields or an invisible image pointing at mybank.com's transfer endpoint)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Then point to the HTTP Inspector at the bottom and highlight the essence of CSRF:"
+      },
+      {
+        "type": "bullet",
+        "text": "The Origin is free-prizes.com, not the bank."
+      },
+      {
+        "type": "bullet",
+        "text": "Yet the user's browser automatically attaches mybank.com's session cookie to the request, simply because the request is addressed to that domain."
+      },
+      {
+        "type": "bullet",
+        "text": "The server only checks for a valid cookie and cannot tell whether John intended this action himself."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Prove that CSRF rides on the user's session: Mode: Vulnerable | Status: Log out."
+      },
+      {
+        "type": "paragraph",
+        "text": "Click Log out at the top so the session cookie disappears from the Cookie Jar. Repeat the click on free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Show in the Inspector that the attack now fails: without a session cookie, mybank.com rejects the request. This makes tangible why the target is the user's system/browser session, and why the attacker never needs to hack the server directly. Then log John back in for the defense steps."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Demonstrate defense 1: Anti-CSRF Token: Mode: CSRF Token | Status: Logged in."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to CSRF Token. First make a normal transfer on the left to show that mybank.com includes a unique, secret token from its own form."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, click the attack button on free-prizes.com again. The attack is now blocked. Point to the Inspector: the session cookie was still sent along, but the external site cannot read or guess mybank.com's secret token, so the server rejects the request."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Demonstrate defense 2: SameSite=Strict cookie: Mode: SameSite=Strict | Status: Logged in."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to SameSite=Strict and repeat the attack from free-prizes.com."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point out the difference in the HTTP Inspector: whereas with the CSRF token the server stopped the attack, now the browser itself intervenes. Because the request originates from a different domain (free-prizes.com), the browser refuses to send the session cookie to mybank.com at all."
+      },
+      {
+        "type": "paragraph",
+        "text": "Great check-in question at the end of the demo: ask students why HTTPS (SSL/TLS) would not have stopped the attack in step 2. The answer ties the entire lesson together: the traffic between John and his bank is fully encrypted and legitimate in transit, but the flaw is that the browser authenticates an unwanted cross-site request on John's behalf using his session cookie."
+      },
+      {
+        "type": "paragraph",
+        "text": "To run CSRF for real across two separate Chrome tabs (with real browser cookies, real cross-site HTTP requests, and visible proof in Chrome DevTools), two standalone .html files opened via file:// are not enough — Chrome will not send real domain cookies or enforce SameSite rules."
+      },
+      {
+        "type": "paragraph",
+        "text": "The cleanest classroom setup is a single small Python script (with zero external dependencies) that launches two distinct sites simultaneously:"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1 (The Bank): http://localhost:8001"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2 (The Attacker): http://127.0.0.1:8002"
+      },
+      {
+        "type": "paragraph",
+        "text": "Because localhost and 127.0.0.1 are different hostnames, Chrome treats requests from Tab 2 to Tab 1 as genuine cross-site traffic. At the same time, Chrome considers localhost a trustworthy secure context, allowing both SameSite=None; Secure (vulnerable mode) and SameSite=Strict (protected mode) to work without HTTPS certificates."
+      },
+      {
+        "type": "paragraph",
+        "text": "How to run the demo in 2 real Chrome tabs"
+      },
+      {
+        "type": "bullet",
+        "text": "Start the script in a terminal or command prompt:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Bash"
+      },
+      {
+        "type": "paragraph",
+        "text": "python csrf_2tabs_demo.py"
+      },
+      {
+        "type": "paragraph",
+        "text": "(On macOS/Linux, use python3 csrf_2tabs_demo.py if needed.)"
+      },
+      {
+        "type": "bullet",
+        "text": "Open 2 tabs in a regular Chrome window (not Incognito, because Incognito blocks third-party cookies by default for hidden iframes and <img> tags):"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1: http://localhost:8001 (MyBank.com)"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2: http://127.0.0.1:8002 (Free-Prizes.com) — optionally place them side by side in two windows so students watch the balance drop live."
+      },
+      {
+        "type": "bullet",
+        "text": "Log in on Tab 1: click Log In (John Doe) in mode 1. Vulnerable. Show in Chrome DevTools (F12 → Application → Cookies → http://localhost:8001) that a real HttpOnly cookie mijnbank_sessie (or mybank_session) is stored."
+      },
+      {
+        "type": "bullet",
+        "text": "Launch the attack in Tab 2: optionally open F12 → Network in Tab 2 and click Claim your €500 gift card now!."
+      },
+      {
+        "type": "bullet",
+        "text": "In the Network tab you will see a real POST request to localhost:8001/transfer returning status 200."
+      },
+      {
+        "type": "bullet",
+        "text": "Switch back to Tab 1 (or look at the adjacent window): the balance has dropped live to €2,000 and the Server Inspector shows that Chrome automatically attached the cookie despite Origin: http://127.0.0.1:8002."
+      },
+      {
+        "type": "bullet",
+        "text": "Test the defenses live in Tab 1:"
+      },
+      {
+        "type": "bullet",
+        "text": "Click 2. CSRF Token and repeat the click in Tab 2 → HTTP 403. Point out to students that Chrome still sent the cookie, but the server rejected the request because the secret token was missing."
+      },
+      {
+        "type": "bullet",
+        "text": "Click 3. SameSite=Strict and repeat the click in Tab 2 → HTTP 401. Show in the Server Inspector (and in Chrome DevTools → Network → Request Headers) that Chrome itself now omits the Cookie header completely."
+      }
+    ]
+  },
+  "csrf-serverside": {
+    "id": "csrf-serverside",
+    "source": "demo_CSRF_serverside/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "The demo runs as a real client-server setup across two separate Chrome tabs, allowing students to see live why you cannot blindly rely on the browser alone to stop CSRF. Just like in client-side CSRF, the user's browser (target is user system) silently invokes a server function (programmatic functions on a web server) from a completely unrelated website (hiding the request on a page not related to the server). The crucial twist in this lab is that the session cookie remains set to SameSite=None; Secure in all three modes: Chrome therefore always attaches the cookie automatically on cross-site requests. That isolates and demonstrates how the server itself exposes and blocks the request using OWASP Defense-in-Depth (HTTP method enforcement, Fetch Metadata / Origin validation, and the Synchronizer Token Pattern)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The demo consists of two local websites and six linked UI components that expose what normally happens invisibly in the background in both the browser and on the server:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it simulates",
+            "Learning objective"
+          ],
+          [
+            "Top bar (Tab 1 — localhost:8001)",
+            "Active session status, direct link to Tab 2, and the server-side security mode",
+            "Switches live between 1. Vulnerable, 2. Origin + POST, and 3. Fully Secure (Token) without changing cookie attributes, and immediately shows whether an active HttpOnly session cookie exists."
+          ],
+          [
+            "Account & Transaction History (Tab 1)",
+            "The legitimate banking application for logged-in user John Doe (€2,500 balance)",
+            "Shows the programmatic function (transferring money), the extra Test without token button for same-origin testing, and the direct impact of a successful attack via the dropping balance and live transaction table."
+          ],
+          [
+            "External website (Tab 2 — 127.0.0.1:8002)",
+            "An unrelated website (External-Action.demo) in a second Chrome tab",
+            "Contains three hidden test vectors with expandable HTML source code: a hidden cross-site POST without token, a cross-site POST with a guessed token (guessed_token_12345), and a hidden <img> tag over GET."
+          ],
+          [
+            "Server-Side Validation Pipeline (Tab 1)",
+            "The four sequential decision steps on the web server at /transfer",
+            "Uses color-coded status labels (PASSED, BLOCKED, SKIPPED) on every incoming request to show the exact server check that stopped it."
+          ],
+          [
+            "Server-Side Session Store (Tab 1)",
+            "The backend's in-memory session table (Session ID, user, and secret CSRF Token)",
+            "Makes tangible that the anti-CSRF token is bound to the session on the server and remains unreadable to Tab 2 thanks to the Same-Origin Policy. Rotate CSRF Token demonstrates server-side token rotation."
+          ],
+          [
+            "Live HTTP Inspector & Code Comparison (Tab 1)",
+            "Incoming HTTP traffic to /transfer and the underlying Python server code",
+            "Displays live Origin, Referer, Sec-Fetch-Site, the Cookie attached by Chrome, and any submitted CSRF token, followed directly by a comparison between the vulnerable and secure Python handlers."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "With the sequence below, you build up the narrative: first normal banking usage, then three real cross-site attacks, next inspection on both the browser and server side, and finally layering the server-side defenses step by step."
+      },
+      {
+        "type": "bullet",
+        "text": "Start the demo and show normal banking usage (Mode: 1. Vulnerable | Status: Logged in as John Doe): Open http://localhost:8001 in Tab 1 and click Log In (John Doe). Point to the green badge at the top (Logged in (HttpOnly cookie active)) and inspect the Server-Side Session Store together: the server has generated a random Session ID and a matching secret CSRF Token for John. Make a small legitimate transfer on MyBank.com (for example €25 to Corner Bakery). Check the Live HTTP Inspector and Server-Side Validation Pipeline below: the request arrives via POST from Origin: http://localhost:8001 with Sec-Fetch-Site: same-origin, the cookie is sent automatically, and the transaction is approved (HTTP 200)."
+      },
+      {
+        "type": "bullet",
+        "text": "Launch the CSRF attacks from the unrelated site (Mode: 1. Vulnerable | Tab 2: 127.0.0.1:8002): Explain that John leaves his banking tab open and visits http://127.0.0.1:8002 in another Chrome tab. Place both windows side by side if desired so the class sees the effect instantly."
+      },
+      {
+        "type": "bullet",
+        "text": "Click Scenario 1: Send Cross-Site POST (€500 without token). The balance on MyBank.com immediately drops by €500 via an invisible <iframe> while John stays on Tab 2."
+      },
+      {
+        "type": "bullet",
+        "text": "Click Scenario 3: Load hidden <img> request (€250 via GET). The balance drops by another €250. This shows that a victim does not even have to submit a form when a server permits state changes over GET."
+      },
+      {
+        "type": "bullet",
+        "text": "Open the source code and analyze the Validation Pipeline & HTTP Inspector (connecting to theory): On Tab 2, expand the HTML source code of Scenario 1 and Scenario 3. Show how simply the request hides in standard HTML (<input type=\"hidden\"> inside a <form>, or a 1x1 <img> tag pointing to http://localhost:8001/transfer). Switch back to Tab 1 and point out three things in the Live HTTP Inspector and Validation Pipeline:"
+      },
+      {
+        "type": "bullet",
+        "text": "The browser honestly tells the server where the request came from (Origin: http://127.0.0.1:8002 and Sec-Fetch-Site: cross-site)."
+      },
+      {
+        "type": "bullet",
+        "text": "Yet Chrome automatically attaches the session cookie to the request simply because the request targets localhost:8001 and the cookie uses SameSite=None."
+      },
+      {
+        "type": "bullet",
+        "text": "The Validation Pipeline reveals why it failed: step 1 (session cookie) passed, while step 2 (HTTP method), step 3 (Origin/Fetch Metadata), and step 4 (CSRF token) were all SKIPPED. The server only checked who was logged in, not whether John deliberately initiated the action from the bank page."
+      },
+      {
+        "type": "bullet",
+        "text": "Prove that CSRF rides on the server-side session (Mode: 1. Vulnerable | Status: Log out): In Tab 1, click Log Out. Point the class to the Server-Side Session Store: John's session is immediately deleted from the server and the cookie is cleared. Now repeat Scenario 1 in Tab 2. In the Validation Pipeline, step 1 immediately turns BLOCKED (HTTP 401). This makes tangible that the external site does not break into the server directly — it piggybacks on an active browser session. Then click Log In (John Doe) to start a fresh session for the defense steps."
+      },
+      {
+        "type": "bullet",
+        "text": "Demonstrate server-side defense 1: HTTP Method + Origin & Fetch Metadata (Mode: 2. Origin + POST | Status: Logged in): In Tab 1, switch to 2. Origin + POST. Go to Tab 2 and test in order:"
+      },
+      {
+        "type": "bullet",
+        "text": "Scenario 3 (<img> GET attack): the pipeline blocks the request already at step 2 with HTTP 405 Method Not Allowed. State changes over GET are no longer possible."
+      },
+      {
+        "type": "bullet",
+        "text": "Scenario 1 (Cross-Site POST): step 1 (cookie) and step 2 (POST) pass, but step 3 blocks the request with HTTP 403 Forbidden because Sec-Fetch-Site equals cross-site and Origin: http://127.0.0.1:8002 is not on the allowlist (http://localhost:8001)."
+      },
+      {
+        "type": "bullet",
+        "text": "Important nuance in Tab 1: on the bank's own page, click Test without token. This transfer succeeds (HTTP 200)! Explain to the class why: Origin and Sec-Fetch-Site are a strong first layer, but if proxies strip headers or if a same-origin issue exists, in this mode the server still does not verify that the request genuinely came from the rendered form."
+      },
+      {
+        "type": "bullet",
+        "text": "Demonstrate server-side defense 2: Synchronizer Token Pattern (Mode: 3. Fully Secure (Token) | Status: Logged in): In Tab 1, switch to 3. Fully Secure (Token). Now demonstrate the complete Defense-in-Depth effect:"
+      },
+      {
+        "type": "bullet",
+        "text": "On Tab 1, run a Legitimate Money Transfer: all 4 steps in the Validation Pipeline turn green (HTTP 200), because the hidden form field csrf_token exactly matches the token in the Server-Side Session Store."
+      },
+      {
+        "type": "bullet",
+        "text": "On Tab 1, click Test without token: steps 1, 2, and 3 pass (the request is same-origin), but step 4 blocks the request with HTTP 403 because the token is missing."
+      },
+      {
+        "type": "bullet",
+        "text": "Go to Tab 2 and run Scenario 2 (Cross-Site POST with guessed CSRF token) — and optionally use the Open server response in new tab button in Scenario 1 to show the HTTP 403 error page live. Explain that the external site cannot read the real token from localhost:8001's DOM (thanks to the Same-Origin Policy) and cannot guess it (cryptographically random via secrets.token_hex), while the server compares it in constant time using hmac.compare_digest."
+      },
+      {
+        "type": "bullet",
+        "text": "Finally, scroll down to the Code Comparison at the bottom of Tab 1 and walk through the four concrete checks in the Python code together."
+      },
+      {
+        "type": "paragraph",
+        "text": "Great check-in question at the end of the demo: ask students why production systems should deploy both SameSite cookies (client-side) and Origin validation + CSRF tokens (server-side) — and why HTTPS (SSL/TLS) would not have stopped the attack in step 2. The answer brings both lessons together: HTTPS encrypts transport but does not stop a browser from attaching a cookie to a cross-site request, while SameSite=Strict can break legitimate cross-site redirects (such as SSO logins or payment gateways) and depends on the user's browser. Server-side validation guarantees that the application itself always remains the final gatekeeper."
+      },
+      {
+        "type": "paragraph",
+        "text": "Why this 2-local-server setup works in Chrome"
+      },
+      {
+        "type": "paragraph",
+        "text": "To run CSRF for real across two separate Chrome tabs — with real browser cookies, real cross-site HTTP requests (Origin, Referer, and Sec-Fetch-Site), and visible proof in Chrome DevTools — two standalone .html files opened via file:// are not enough; Chrome will not send real domain cookies or enforce real cross-site headers and cookie policies."
+      },
+      {
+        "type": "paragraph",
+        "text": "The cleanest classroom solution is one self-contained Python script with no external packages that runs two local web servers simultaneously:"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1 (MyBank.com): http://localhost:8001"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2 (External-Action.demo): http://127.0.0.1:8002"
+      },
+      {
+        "type": "paragraph",
+        "text": "Because Chrome treats localhost and 127.0.0.1 as distinct hostnames (and therefore distinct sites/origins), Chrome handles requests from Tab 2 to Tab 1 as genuine cross-site traffic. At the same time, Chrome treats localhost as a trustworthy local context (secure context), so SameSite=None; Secure works without needing to install local HTTPS certificates."
+      },
+      {
+        "type": "paragraph",
+        "text": "How to run the demo in 2 real Chrome tabs"
+      },
+      {
+        "type": "bullet",
+        "text": "Start the Python script in a terminal or command prompt:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Bash"
+      },
+      {
+        "type": "paragraph",
+        "text": "python server_side_csrf_2tabs_demo.py"
+      },
+      {
+        "type": "paragraph",
+        "text": "(On macOS/Linux, use python3 server_side_csrf_2tabs_demo.py if needed.)"
+      },
+      {
+        "type": "bullet",
+        "text": "Open 2 tabs in a regular Chrome window (do not use Incognito, because Incognito blocks third-party cookies by default for hidden iframes and <img> tags):"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 1: http://localhost:8001 (MyBank.com)"
+      },
+      {
+        "type": "bullet",
+        "text": "Tab 2: http://127.0.0.1:8002 (External-Action.demo) — optionally drag this tab into a second window next to Tab 1 so the class watches the balance and validation pipeline react live."
+      },
+      {
+        "type": "bullet",
+        "text": "Log in on Tab 1 and inspect the real cookie in DevTools: Click Log In (John Doe) in mode 1. Vulnerable. Open Chrome DevTools (F12 → Application → Cookies → http://localhost:8001) and show the real HttpOnly session cookie with SameSite=None and Secure."
+      },
+      {
+        "type": "bullet",
+        "text": "Run the attacks in Tab 2 and inspect the network traffic: Optionally open F12 → Network in Tab 2 and click Send Cross-Site POST (€500 without token)."
+      },
+      {
+        "type": "bullet",
+        "text": "In the Network tab you will see a real POST request to http://localhost:8001/transfer with status 200, including the automatically added Chrome headers Origin: http://127.0.0.1:8002 and Sec-Fetch-Site: cross-site."
+      },
+      {
+        "type": "bullet",
+        "text": "On Tab 1 the balance drops live to €2,000 and the Live HTTP Inspector confirms that Chrome did attach the cookie."
+      },
+      {
+        "type": "bullet",
+        "text": "Toggle live through the server-side defenses in Tab 1:"
+      },
+      {
+        "type": "bullet",
+        "text": "Click 2. Origin + POST and repeat Scenario 3 (<img> GET) → HTTP 405, and Scenario 1 (POST) → HTTP 403. Show in DevTools that Chrome still sent the Cookie header, but the server intervened based on HTTP method and origin headers."
+      },
+      {
+        "type": "bullet",
+        "text": "Click 3. Fully Secure (Token), try Test without token in Tab 1 (HTTP 403), try Scenario 2 (forged token) in Tab 2 (HTTP 403), and then click Legitimate Money Transfer in Tab 1 (HTTP 200) to prove that the session-bound server-side token allows only genuine form submissions."
+      }
+    ]
+  },
+  "arp": {
+    "id": "arp",
+    "source": "demo_arp_spoofing_attack/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes: Switch between Vulnerable (L2 Switch + HTTP), Defense-in-Depth (Standard Switch + HTTPS/TLS), and Secure (Switch with DAI + DHCP Snooping + TLS) to show the difference at Layer 2 and Layer 7 using the exact same test input."
+      },
+      {
+        "type": "paragraph",
+        "text": "Interactive Topology & Packet Animation: Follow Step 1 (Normal ARP Resolution), Step 2 (ARP Spoofing), and Step 3 (Send Data Traffic with 3 presets) as packets travel live along the SVG links and the route shifts from green to red/amber."
+      },
+      {
+        "type": "paragraph",
+        "text": "Live Inspection Panels: Simultaneously inspect the ARP caches of Client and Gateway, the DHCP Snooping Binding Table (which highlights during DAI validation), the Packet Inspector & MitM Monitor, the Vulnerable vs. Secure Configurations, and the Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "The ARP Spoofing & Defense-in-Depth Lab (arp_spoofing_demo.html) exposes a fundamental weakness at Network Layer 2 (Data Link Layer): the Address Resolution Protocol (ARP) is stateless and lacks any form of authentication. Because hosts and gateways blindly trust unsolicited ARP replies, a third device on the same local area network (LAN) can poison their ARP tables and silently place itself as a Man-in-the-Middle (MitM) between the user and the router."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The simulation directly links the physical route through the network to the internal tables of the switch, the hosts, and the intercepted traffic:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of Vulnerable (L2 Switch + HTTP), Defense-in-Depth (Standard Switch + HTTPS/TLS), and Secure (Switch with DAI + DHCP Snooping + TLS)",
+            "Makes tangible the difference between mitigating impact at higher layers (TLS) and eliminating the root cause at Layer 2 (DAI)."
+          ],
+          [
+            "Interactive Network Topology (SVG)",
+            "Visual links between Client, L2 Switch, Gateway, and the third system with animated packets and changing route colors (green → red/amber)",
+            "Literally shows students how the logical traffic path is rerouted without a single physical network cable changing."
+          ],
+          [
+            "Step buttons & 3 Data Presets",
+            "Dedicated controls for Normal ARP Resolution, ARP Spoofing, and Send Data Traffic",
+            "Ensures students can repeat and compare the exact same user action across all three security modes."
+          ],
+          [
+            "ARP Caches & DHCP Snooping Binding Table",
+            "Live IP-to-MAC mappings on Client and Gateway plus the switch's trusted port bindings",
+            "Immediately shows which table entries get overwritten during cache poisoning and what Dynamic ARP Inspection (DAI) uses to spot invalid packets."
+          ],
+          [
+            "Packet Inspector & MitM Monitor",
+            "Wireshark-style view of L2/L3/L7 headers alongside what the intercepting system can actually read",
+            "Demonstrates concretely why plaintext HTTP is completely readable and what metadata (such as SNI/IP) remains once HTTPS/TLS is enabled."
+          ],
+          [
+            "Vulnerable vs. Secure Configurations & Educational Explanation",
+            "Network configurations (such as Cisco IOS switch commands, TLS configuration, and static ARP options) with rationale",
+            "Translates the protocol mechanism directly into concrete security controls for network and application administrators."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable (L2 Switch + HTTP): A standard Layer 2 switch forwards ARP frames without inspection and the application communicates in plaintext. Both traffic interception and eavesdropping on sensitive data succeed completely."
+      },
+      {
+        "type": "bullet",
+        "text": "Defense-in-Depth (Standard Switch + HTTPS/TLS): The local network remains vulnerable to ARP cache poisoning (redirection still succeeds), but because the application layer is encrypted with TLS, the intercepting device cannot read or silently tamper with the payload."
+      },
+      {
+        "type": "bullet",
+        "text": "Secure (Switch with DAI + DHCP Snooping + TLS): Using DHCP Snooping, the switch builds a trusted table mapping which IP and MAC addresses belong to which physical switch port. Dynamic ARP Inspection (DAI) validates every incoming ARP packet against that table and drops spoofed ARP replies right at the port."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. First show normal ARP resolution and regular network traffic:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (L2 Switch + HTTP) | Step 1 and Step 3."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open arp_spoofing_demo.html via the Preview button in Vulnerable mode. Click Step 1 (Normal ARP Resolution) and follow the animation in the topology: the Client sends an ARP broadcast (\"Who has the Gateway's IP?\") and the Gateway responds with its genuine MAC address."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point the class to the ARP caches of Client and Gateway: both now contain the legitimate IP-to-MAC mappings. Next, click Step 3 (Send Data Traffic) with one of the presets. The route stays green and the MitM Monitor stays empty — the switch forwards unicast traffic directly from Client to Gateway."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Poison both ARP caches (bidirectional ARP Spoofing):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (L2 Switch + HTTP) | Step 2: ARP Spoofing."
+      },
+      {
+        "type": "paragraph",
+        "text": "Click Step 2 (ARP Spoofing) and have the class closely watch both the packet animation and the two ARP caches."
+      },
+      {
+        "type": "paragraph",
+        "text": "Explain why ARP Spoofing works in both directions in practice:"
+      },
+      {
+        "type": "bullet",
+        "text": "The Client receives an unsolicited ARP reply claiming that the Gateway's IP address now maps to the third device's MAC address."
+      },
+      {
+        "type": "bullet",
+        "text": "At the same time, the Gateway receives a forged ARP reply for the Client's IP address."
+      },
+      {
+        "type": "paragraph",
+        "text": "Emphasize the root cause in the Packet Inspector: neither host had an open ARP request, yet because ARP is stateless and unauthenticated, both immediately overwrite their caches."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Send data traffic and inspect the MitM Monitor:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (L2 Switch + HTTP) | Step 3: Send Data Traffic."
+      },
+      {
+        "type": "paragraph",
+        "text": "Click Step 3 (Send Data Traffic) again and optionally test multiple presets. The route in the topology now turns red and visibly detours through the third device before being forwarded to the Gateway."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open the MitM Monitor and Packet Inspector: because traffic travels over plaintext HTTP, login credentials, session cookies, or API data are literally readable. Also point out a subtle detail to students: because the intercepting system cleanly forwards the packets onward (IP forwarding), the user on the Client sees no broken connection at all."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Demonstrate Defense-in-Depth with HTTPS/TLS:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Defense-in-Depth (Standard Switch + HTTPS/TLS) | Steps 1, 2, and 3."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Defense-in-Depth (Standard Switch + HTTPS/TLS) and repeat the entire sequence (Step 1 → Step 2 → Step 3)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask the class a pointed question as the route turns amber/orange: \"The network redirection still succeeded — is HTTPS/TLS even useful here?\" Then point to the MitM Monitor: traffic still passes through the intercepting device, but the payload is completely encrypted as unreadable TLS ciphertext. This illustrates the OWASP Defense-in-Depth principle (and protection against Cryptographic Failures): even on a hostile or unsegmented local network (such as public Wi-Fi), payload confidentiality and integrity remain intact."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Stop the root cause at Layer 2 with DAI and DHCP Snooping:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Secure (Switch with DAI + DHCP Snooping + TLS) | Step 2 and Binding Table."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Secure (Switch with DAI + DHCP Snooping + TLS) and first point to the DHCP Snooping Binding Table. Explain that as DHCP leases were assigned, the switch automatically recorded which IP and MAC address legitimately belong to which switch port."
+      },
+      {
+        "type": "paragraph",
+        "text": "Now click Step 2 (ARP Spoofing). Show the class what happens on the switch: the DHCP Snooping Binding Table lights up during inspection, Dynamic ARP Inspection (DAI) detects a mismatch between the claimed IP address in the ARP packet and the physical port, and the switch drops the forged frame immediately. The ARP caches remain untouched, and in Step 3 traffic flows directly along the green path again."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Connect the simulation to real switch and application configurations:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Tabs: Vulnerable vs. Secure Configurations & Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "Finally, open the Vulnerable vs. Secure Configurations panel. Briefly walk through the key building blocks: enabling ip dhcp snooping and ip arp inspection on access VLANs (marking only the uplink to the genuine DHCP server/router as trust), optionally combined with Port Security and network segmentation (VLANs / client isolation on guest networks). Use the Educational Explanation tab to summarize the complementary roles of network security (Layer 2) and transport security (Layer 7)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why is application-layer TLS still necessary even if you enable DAI on every enterprise switch? DAI only protects inside your own managed LAN switches. The moment a user works from home, a hotel, or public Wi-Fi, you have no control over the switch configuration — TLS (preferably with HSTS) is the only hard guarantee there."
+      },
+      {
+        "type": "bullet",
+        "text": "Why do network administrators in large organizations rarely rely on manual static ARP entries as a fix? On a network with dozens or hundreds of roaming laptops and phones, manual maintenance is unmanageable and error-prone on every hardware swap or DHCP change; DHCP Snooping with DAI automates that exact trust model at scale."
+      },
+      {
+        "type": "bullet",
+        "text": "Does migrating to IPv6 automatically eliminate this problem? Not automatically. IPv6 replaces ARP with Neighbor Discovery Protocol (NDP) over ICMPv6 — which is also unauthenticated by default and therefore vulnerable to NDP Spoofing and rogue Router Advertisements. IPv6 networks therefore need equivalent switch controls, such as RA Guard and ND Inspection (or cryptographically signed NDP via SEND)."
+      }
+    ]
+  },
+  "dhcp": {
+    "id": "dhcp",
+    "source": "demo_DHCP_starvation_attack/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Live Security Modes: Switch between 1. Vulnerable (Standard L2 Switch), 2. Half Fix (Port Security Only) — where Step 2b (CHADDR Spoofing) immediately shows how Port Security is bypassed using a fixed L2 MAC — and 3. Secure (DHCP Snooping + Verify MAC + Rate Limit + Port Security)."
+      },
+      {
+        "type": "paragraph",
+        "text": "5-Node SVG Topology & Live IP Pool (16 addresses): Watch DORA packets and starvation waves travel live across the switch, see the 4×4 IP grid and utilization gauge fill up, and test the real-world consequence with Step 3 (Student Laptop): a valid IP, an APIPA address (169.254.42.19) upon exhaustion (DoS), or a Rogue IP (10.66.6.50) when the Rogue DHCP toggle on Fa0/3 is switched on."
+      },
+      {
+        "type": "paragraph",
+        "text": "4 Inspection Tabs at the bottom: Inspect the clickable Wireshark-style Packet Inspector (showing L2/L3/L7 details and the CHADDR != L2 Source MAC verdict), the Switch Tables (Port Security & DHCP Snooping Binding Table), Vulnerable vs. Secure Configuration (Cisco IOS & ISC Kea), and the Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "The DHCP Starvation & Defense-in-Depth Lab (dhcp_starvation_demo.html) shows students how an attacker exhausts a DHCP server's entire IP address pool by abusing the DORA process (Discover, Offer, Request, Acknowledge) with constantly changing hardware addresses. Because standard DHCP has no authentication, the server reserves a fresh IP address for every fabricated request until the pool runs dry — first causing a Denial-of-Service (DoS) for new users, and often serving as a direct stepping stone to a Rogue DHCP / Man-in-the-Middle attack."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The simulation directly links network packet flows to IP pool exhaustion, switch tables, and the exact fields inside DHCP packets:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of 1. Vulnerable (Standard L2 Switch), 2. Half Fix (Port Security Only), and 3. Secure (DHCP Snooping + Verify MAC + Rate Limit + Port Security)",
+            "Exposes the critical difference between pure Layer 2 controls (Port Security) and protocol-aware inspection (DHCP Snooping with verify mac-address)."
+          ],
+          [
+            "5-Node SVG Topology & Rogue DHCP Toggle (Fa0/3)",
+            "Interactive links between Switch, Legitimate DHCP Server, Attacker, Student Laptop, and optional Rogue DHCP Server with animated DORA and starvation packets",
+            "Visualizes both exhaustion of the legitimate server (DoS) and hijacking of new clients by a rogue DHCP server."
+          ],
+          [
+            "Live IP Pool Visualizer (4×4 grid + gauge)",
+            "16 available IP addresses with live status (free, leased to student, claimed by starvation) and utilization percentage",
+            "Makes subnet pool scarcity immediately tangible as all 16 slots fill up within seconds."
+          ],
+          [
+            "Step Controls (Steps 1, 2a, 2b, and 3)",
+            "Dedicated buttons for a normal DORA request, classic L2 MAC spoofing, CHADDR spoofing, and connecting the Student Laptop",
+            "Lets students test precisely when Port Security intervenes and when it does not, and what the end user experiences."
+          ],
+          [
+            "Wireshark-style Packet Inspector (Tab 1)",
+            "Clickable packets showing L2, L3, and L7 details, including an explicit verdict when CHADDR ≠ L2 Source MAC",
+            "Unmasks the essence of the Port Security bypass: the difference between the Ethernet source address (Layer 2) and the DHCP CHADDR field (Layer 7)."
+          ],
+          [
+            "Switch Tables, Configurations & Explanation (Tabs 2–4)",
+            "Live Port Security and DHCP Snooping Binding Table, Cisco IOS and ISC Kea configurations, plus an educational summary",
+            "Connects theory directly to real switch state and production configurations."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "paragraph",
+        "text": "The middle mode delivers the key insight of the lecture, because many students assume Port Security completely solves DHCP Starvation:"
+      },
+      {
+        "type": "bullet",
+        "text": "1. Vulnerable (Standard L2 Switch): The switch permits unlimited MAC addresses and DHCP traffic on every port. Any starvation wave claims all 16 IP addresses within seconds."
+      },
+      {
+        "type": "bullet",
+        "text": "2. Half Fix (Port Security Only): The switch limits the number of unique Layer 2 Source MAC addresses per port. A classic attack using randomized L2 MAC addresses (Step 2a) is immediately blocked. However, as soon as the attacker uses one fixed, valid L2 MAC address while varying only the DHCP CHADDR field at Layer 7 (Step 2b), Port Security allows every packet straight through and the DHCP pool still fills up completely."
+      },
+      {
+        "type": "bullet",
+        "text": "3. Secure (DHCP Snooping + Verify MAC + Rate Limit + Port Security): The switch marks only the port connected to the legitimate DHCP server as trusted. On all other (untrusted) ports, DHCP Snooping blocks rogue OFFER packets, verify mac-address checks whether the L2 Source MAC and CHADDR match, and Rate Limiting caps excessive DHCP requests per second."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. First show a normal DORA exchange:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (Standard L2 Switch) | Step 1 and Step 3."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open dhcp_starvation_demo.html via the Preview button in mode 1. Vulnerable (with the Rogue DHCP toggle on Fa0/3 still off). Trigger a normal DHCP request with Step 1 or Step 3 (Student Laptop)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Follow the four DORA steps in the SVG topology together with the class and click a packet in the Wireshark-style Packet Inspector. Point to the 4×4 IP grid: the student cleanly receives one free IP address from the 16-address pool and has a working network connection."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Exhaust the DHCP pool and demonstrate the DoS (APIPA address):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable | Step 2a and Step 3 (Student Laptop)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Run Step 2a to launch a starvation wave using randomized MAC addresses. Let the class watch live as the 4×4 IP grid and utilization gauge race to 100% because the legitimate DHCP server dutifully hands out leases for every fabricated address."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, click Step 3 (Student Laptop). Because the legitimate DHCP server has zero free IP addresses left, no reply arrives and the laptop falls back to an APIPA address (169.254.42.19). Explain that the laptop is now isolated from the network and the internet: a complete Denial-of-Service for every new user or renewing lease."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Escalate from DoS to Man-in-the-Middle with Rogue DHCP:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable | Rogue DHCP toggle on Fa0/3 ON."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask: \"Why would an attacker drain the legitimate DHCP server first instead of just spinning up their own server?\" Turn on the Rogue DHCP toggle on Fa0/3 and click Step 3 (Student Laptop) again."
+      },
+      {
+        "type": "paragraph",
+        "text": "Because the legitimate DHCP server is exhausted and can no longer reply, the Rogue DHCP server wins the race with 100% certainty. The student is now assigned the Rogue IP (10.66.6.50) — complete with a malicious Default Gateway and DNS server pointing to the attacker. DHCP Starvation thus becomes a direct launchpad for traffic interception (MitM) and DNS spoofing."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Break Port Security with CHADDR spoofing (the aha moment):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 2. Half Fix (Port Security Only) | Step 2a vs. Step 2b."
+      },
+      {
+        "type": "paragraph",
+        "text": "Reset the pool and switch at the top to 2. Half Fix (Port Security Only). First re-run Step 2a (changing L2 MAC addresses) and open Tab 2 (Switch Tables): Port Security detects the violation immediately and halts the attack. Ask the class whether the network is now safe."
+      },
+      {
+        "type": "paragraph",
+        "text": "Then click Step 2b (CHADDR Spoofing). The utilization gauge still races straight to 100%. Open Tab 1 (Packet Inspector) and click one of the sent DISCOVER packets to highlight the CHADDR ≠ L2 Source MAC warning:"
+      },
+      {
+        "type": "paragraph",
+        "text": "At Layer 2 (Ethernet frame), the attacker reuses their own single MAC address every time, so Port Security never triggers an alarm."
+      },
+      {
+        "type": "bullet",
+        "text": "At Layer 7 (inside the DHCP payload itself), the attacker changes the CHADDR (Client Hardware Address) field on every packet — and that is the exact field the DHCP server uses to allocate new leases."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Enable DHCP Snooping and block both Starvation and Rogue DHCP:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 3. Secure (DHCP Snooping + Verify MAC + Rate Limit + Port Security)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Reset the simulation and switch to 3. Secure. Now repeat all three attack steps one by one while watching Tab 1 (Packet Inspector) and Tab 2 (Switch Tables):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Step 2a and Step 2b (CHADDR Spoofing): using ip dhcp snooping verify mac-address, the switch checks whether the L2 Source MAC matches CHADDR, catches the mismatch, and immediately drops the packet; rapid bursts are additionally throttled by Rate Limiting."
+      },
+      {
+        "type": "bullet",
+        "text": "Rogue DHCP on Fa0/3: because Fa0/3 is an untrusted access port, DHCP Snooping blocks every incoming DHCP OFFER or ACK on that port."
+      },
+      {
+        "type": "bullet",
+        "text": "Step 3 (Student Laptop): the student reliably receives a legitimate IP address from the genuine DHCP server again, and the lease is recorded cleanly in the DHCP Snooping Binding Table."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Wrap up with Cisco IOS, ISC Kea configurations, and the link to DAI:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Tab 3: Vulnerable vs. Secure Configuration & Tab 4: Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open Tab 3 (Vulnerable vs. Secure Configuration) and review the key Cisco IOS commands (ip dhcp snooping, ip dhcp snooping vlan, ip dhcp snooping verify mac-address, ip dhcp snooping trust strictly on the uplink, and ip dhcp snooping limit rate) alongside server-side rate controls in ISC Kea."
+      },
+      {
+        "type": "paragraph",
+        "text": "Finally, use Tab 4 (Educational Explanation) to tie directly back to the earlier ARP Spoofing lecture: the DHCP Snooping Binding Table you watch being populated here in Tab 2 is the exact trusted source that Dynamic ARP Inspection (DAI) relies on to stop ARP Spoofing."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why does a small DHCP pool with long lease times remain an added risk even alongside switch security? The smaller the address space and the longer the lease duration (for example 7 days on a busy guest network), the faster exhaustion occurs and the longer recovery takes after an incident. Shorter lease times and proactive pool-utilization monitoring (alerting above 80% usage) accelerate detection and recovery."
+      },
+      {
+        "type": "bullet",
+        "text": "What happens if an administrator enables DHCP Snooping but forgets to configure the uplink port to the real DHCP server as trusted? The switch then also drops DHCP OFFER packets from the legitimate server, preventing any client on that VLAN from obtaining an IP address — a notorious real-world misconfiguration that proves why understanding the switch-port trust model is essential."
+      },
+      {
+        "type": "bullet",
+        "text": "Does this risk also exist on IPv6 networks? Yes, in two forms: with DHCPv6, a similar exhaustion or rogue server attack can occur (mitigated by DHCPv6 Guard on the switch), and with SLAAC (Stateless Address Autoconfiguration), a malicious host can broadcast forged Router Advertisements to advertise itself as the gateway and DNS server (mitigated by RA Guard)."
+      }
+    ]
+  },
+  "dns": {
+    "id": "dns",
+    "source": "demo_DNS_spoofing_attack/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes: Switch between 1. Vulnerable (UDP DNS + HTTP), 2. Defense-in-Depth (UDP DNS + HTTPS/TLS & HSTS), and 3. Secure (DNSSEC + DoH/DoT + HTTPS/TLS) to immediately demonstrate the effect of each defense layer."
+      },
+      {
+        "type": "paragraph",
+        "text": "Interactive SVG Topology & 3-Step Controls: First show Normal DNS Resolution with animated packets, then launch DNS Spoofing / Cache Poisoning, and finally test Visit Website & Send Data across the 3 presets (Login Credentials, API Key, and Software Update)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Live Inspection Panels: Simultaneously monitor the Resolver DNS Cache, the DNSSEC Chain of Trust (Root → .com → mybank.com), the clickable Wireshark-style Packet Inspector, the Browser Status Screen (including ERR_CERT_COMMON_NAME_INVALID with HSTS enforcement), the Rogue Server Log, Vulnerable vs. Secure Configurations (Unbound/BIND9, Nginx/HSTS/CAA, Python requests), and the Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "The DNS Spoofing & Defense-in-Depth Lab (dns_spoofing_demo.html) shows students how classic DNS operates over unencrypted UDP (port 53) without cryptographic authentication. Because a resolver accepts a DNS reply primarily based on its source address and a simple Transaction ID, a forged response can poison the DNS cache (Cache Poisoning) and silently redirect users to an attacker-controlled IP address for the duration of the TTL (Time-To-Live) — while the domain name in the address bar looks completely legitimate."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The simulation brings together the network path, resolver cache, cryptographic chain of trust, and browser behavior in one unified view:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of 1. Vulnerable (UDP DNS + HTTP), 2. Defense-in-Depth (UDP DNS + HTTPS/TLS & HSTS), and 3. Secure (DNSSEC + DoH/DoT + HTTPS/TLS)",
+            "Clarifies the difference between containing damage at the transport layer (TLS/HSTS) and cryptographically securing DNS itself (DNSSEC + DoH/DoT)."
+          ],
+          [
+            "Interactive SVG Topology & 3-Step Controls",
+            "Animated packet flows between Client, DNS Resolver, Authoritative DNS, Real Server, and Rogue Server for Normal DNS Resolution, DNS Spoofing, and Visit Website",
+            "Visualizes that DNS redirection happens before the actual web connection begins, and immediately shows when traffic is hijacked or blocked."
+          ],
+          [
+            "3 Test Presets (Website Visit)",
+            "Realistic data flows: Login Credentials, API Key, and Software Update",
+            "Proves that DNS spoofing reaches far beyond phishing: automated API clients and software updaters are hit as well (integrity risk)."
+          ],
+          [
+            "Resolver DNS Cache & DNSSEC Chain of Trust",
+            "Live table of cached A records + TTL alongside the cryptographic chain Root → .com → mybank.com (DS / DNSKEY / RRSIG)",
+            "Shows why a single poisoned record has lasting impact and how DNSSEC exposes forgery at each step of the hierarchy."
+          ],
+          [
+            "Clickable Packet Inspector (Wireshark-style)",
+            "Inspectable UDP/DNS, DoH/DoT, HTTP, and TLS packets showing Transaction ID, flags, fingerprints, and payloads",
+            "Connects the visual animation to real protocol fields students recognize in Wireshark."
+          ],
+          [
+            "Browser Status Screen & Rogue Server Log",
+            "Simulated address bar, certificate error (ERR_CERT_COMMON_NAME_INVALID with HSTS block), and live log of data captured on the rogue server",
+            "Makes tangible what an end user does and does not see, and why HSTS prevents users from clicking past a certificate warning."
+          ],
+          [
+            "Vulnerable vs. Secure Configurations & Educational Explanation",
+            "Practical configurations for Unbound/BIND9, Nginx (HSTS + CAA), and Python requests",
+            "Bridges protocol theory to secure infrastructure and application configuration."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "bullet",
+        "text": "1. Vulnerable (UDP DNS + HTTP): DNS queries travel unencrypted and unauthenticated over UDP/53 and the website uses plain HTTP. Both cache poisoning and the interception of login credentials, API keys, or tampered updates succeed with zero warning."
+      },
+      {
+        "type": "bullet",
+        "text": "2. Defense-in-Depth (UDP DNS + HTTPS/TLS & HSTS): DNS remains vulnerable — the resolver still hands back the rogue IP address — but the browser requires a valid TLS certificate issued for mybank.com. Because the rogue server does not possess that certificate and HSTS blocks bypasses, the connection aborts before any sensitive data is transmitted."
+      },
+      {
+        "type": "bullet",
+        "text": "3. Secure (DNSSEC + DoH/DoT + HTTPS/TLS): Transport between client and resolver is encrypted via DoH/DoT, and the resolver verifies cryptographic signatures (RRSIG) along the entire DNSSEC Chain of Trust. A forged DNS reply lacks a valid signature, is rejected immediately, and never enters the cache."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. First show normal DNS resolution and a legitimate website visit"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (UDP DNS + HTTP) | Step 1 and Step 3."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open dns_spoofing_demo.html via the Preview button in mode 1. Vulnerable. Click Normal DNS Resolution and have the class follow the path in the SVG topology: the Client queries mybank.com at the Resolver, which fetches the answer from the authoritative DNS server and stores it in the Resolver DNS Cache."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, click Visit Website & Send Data (for example with the Login Credentials preset). Point to the Browser Status Screen and the empty Rogue Server Log: traffic goes straight to the genuine IP address of mybank.com. Optionally click a DNS packet in the Packet Inspector to show the unencrypted UDP packet and its Transaction ID."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Run DNS Spoofing / Cache Poisoning and inspect the cache:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable (UDP DNS + HTTP) | Step 2: DNS Spoofing."
+      },
+      {
+        "type": "paragraph",
+        "text": "Click DNS Spoofing / Cache Poisoning. Show students in the animation and Packet Inspector what happens: a forged UDP reply with a matching Transaction ID arrives ahead of the legitimate response (or is injected locally) and maps mybank.com to the rogue server's IP address."
+      },
+      {
+        "type": "paragraph",
+        "text": "Immediately point to the Resolver DNS Cache: the bogus IP mapping is now cached with an active TTL. Highlight the scale effect for the class — once a shared corporate or ISP resolver is poisoned, every user behind that resolver is automatically redirected until the TTL expires."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Demonstrate the impact on users, APIs, and software updates:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 1. Vulnerable | Step 3 across all 3 test presets."
+      },
+      {
+        "type": "paragraph",
+        "text": "Send data again via Visit Website & Send Data and briefly walk through all three presets:"
+      },
+      {
+        "type": "bullet",
+        "text": "Login Credentials: point to the address bar in the Browser Status Screen — it still cleanly shows mybank.com (no typo like classic phishing), yet the credentials immediately appear in the Rogue Server Log."
+      },
+      {
+        "type": "bullet",
+        "text": "API Key: show that not only human users in browsers, but also backend scripts and mobile apps transmit their secrets to the wrong host."
+      },
+      {
+        "type": "bullet",
+        "text": "Software Update: emphasize the OWASP Software and Data Integrity Failures risk — a hijacked update URL can silently feed tampered code to a system when cryptographic signature verification is missing."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Let TLS and HSTS catch the attack at the transport layer:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 2. Defense-in-Depth (UDP DNS + HTTPS/TLS & HSTS) | Steps 2 and 3."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to 2. Defense-in-Depth and repeat DNS Spoofing followed by Visit Website."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask the class what they notice in the Resolver DNS Cache: DNS poisoning still succeeded and the Client actually connects to the rogue server's IP address. Then point to the Browser Status Screen: during the TLS handshake, the browser validates the server certificate and raises ERR_CERT_COMMON_NAME_INVALID (the rogue server has no valid certificate signed by a trusted CA for mybank.com). Specifically explain HSTS here: the option to click through the warning is disabled and the Rogue Server Log remains empty."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Eliminate the root cause with DNSSEC and DoH/DoT:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: 3. Secure (DNSSEC + DoH/DoT + HTTPS/TLS) | Step 2 and Chain of Trust."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to 3. Secure and click DNS Spoofing again. Point the class to the two cooperating defense layers:"
+      },
+      {
+        "type": "paragraph",
+        "text": "DoH/DoT (DNS over HTTPS / TLS): encrypts the channel between Client and Resolver (visible in the Packet Inspector), preventing anyone on the local network from eavesdropping on or intercepting DNS queries."
+      },
+      {
+        "type": "bullet",
+        "text": "DNSSEC Chain of Trust: point to the chain panel (Root → .com → mybank.com). The resolver validates the cryptographic signature of the DNS record against the zone's public key. Because the forged reply lacks the private zone signing key, validation fails and the packet is discarded before it can ever reach the Resolver DNS Cache."
+      },
+      {
+        "type": "paragraph",
+        "text": "Finally, click Visit Website to show that traffic once again arrives directly and fully encrypted at the legitimate server."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Wrap up with real server and application configurations: Tabs: Vulnerable vs. Secure Configurations & Educational Explanation."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open the Vulnerable vs. Secure Configurations panel and discuss the three real-world layers:"
+      },
+      {
+        "type": "bullet",
+        "text": "DNS Resolver (Unbound / BIND9): enable DNSSEC validation so invalid signatures are automatically rejected with SERVFAIL."
+      },
+      {
+        "type": "bullet",
+        "text": "Web Server & Domain Management (Nginx + HSTS + CAA): configure the Strict-Transport-Security header and publish a CAA DNS record specifying which Certificate Authorities are authorized to issue certificates for the domain."
+      },
+      {
+        "type": "bullet",
+        "text": "Application Code (Python requests): explicitly warn against the classic developer mistake verify=False. The moment an application or microservice disables TLS certificate validation, the entire Defense-in-Depth layer from Step 4 collapses and DNS spoofing works again."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why is DoH/DoT (encrypted DNS) NOT a replacement for DNSSEC — and vice versa? DoH and DoT only protect the transport channel between the client and the recursive resolver against eavesdropping or tampering in transit (privacy + local integrity), but they do not prove the answer behind the resolver is authentic. DNSSEC guarantees cryptographic authenticity of the DNS record from the authoritative domain owner, but does not encrypt DNS queries. Together they cover both risks."
+      },
+      {
+        "type": "bullet",
+        "text": "Why does a domain with HTTPS remain vulnerable if a developer uses verify=False in backend code or ignores certificate errors? For human users, browsers enforce certificate verification via HSTS, but in server-to-server API calls, IoT devices, or update scripts, the client code itself is responsible for certificate and hostname verification. Disabling that single check leaves an entire pipeline exposed to DNS redirection."
+      },
+      {
+        "type": "bullet",
+        "text": "How does DNS Spoofing compare to ARP Spoofing from the earlier demo? Both attack a name- or address-resolution mechanism that lacks built-in authentication, but at different layers and scales: ARP Spoofing operates locally within a single broadcast domain (Layer 2: IP → MAC), whereas DNS Cache Poisoning against a recursive resolver (Layer 7: domain name → IP) can remotely redirect entire organizations or networks simultaneously for the duration of the TTL. In practice they are often chained together: an attacker on a local network first uses ARP Spoofing to intercept DNS traffic and then performs DNS Spoofing."
+      }
+    ]
+  },
+  "krack": {
+    "id": "krack",
+    "source": "demo_reinstallation_attack/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes: Switch between Vulnerable (Unpatched WPA2), Half Fix (Strong 64-char Password) — where the State Machine immediately shows that the password is never cracked yet KRACK still succeeds — and Secure (Patched Client / WPA3) with the ptk_installed check."
+      },
+      {
+        "type": "paragraph",
+        "text": "3 Scenarios:"
+      },
+      {
+        "type": "bullet",
+        "text": "WPA2 4-Way Handshake (CCMP Nonce Reset) with a 7-step timeline, MitM Msg 4 blocking, and a Live XOR Keystream Visualizer that performs real byte-by-byte XOR to recover the secret cookie as soon as PN resets to 1."
+      },
+      {
+        "type": "bullet",
+        "text": "All-Zero Key Bug (CVE-2017-13082) showing the zeroed RAM buffer (00:00:...) and a button to inject a forged HTTP redirect directly."
+      },
+      {
+        "type": "bullet",
+        "text": "Live XOR Lab (HTTP vs. HTTPS/TLS 1.3 + HSTS & SSLStrip) to test custom plaintexts and demonstrate Defense-in-Depth."
+      },
+      {
+        "type": "paragraph",
+        "text": "Under the hood: Chronological Protocol & Crypto Trace, Client State Machine & Key Memory, and Secure Code & Mitigation (including the real wpa_supplicant C patch)."
+      },
+      {
+        "type": "paragraph",
+        "text": "The KRACK — Key Reinstallation Attack Security Lab (krack_security_lab.html) shows students how a flaw in a cryptographic protocol — not in the encryption cipher itself and not in the Wi-Fi password — breaks WPA2 connections completely. The core of KRACK (discovered by Mathy Vanhoef in 2017) is simple yet devastating: by replaying Message 3 of the 4-Way Handshake, an attacker forces the client to reinstall the same session key (PTK), resetting the packet counter (PN / nonce) back to 1 and reusing the exact same AES-CCMP keystream."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface directly links the network handshake to the underlying cryptography, the client's key memory, and the real C patch:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security modes (top bar)",
+            "Choice of Vulnerable (Unpatched WPA2), Half Fix (Strong 64-char Password), and Secure (Patched Client / WPA3)",
+            "Immediately debunks the most persistent Wi-Fi security myth: a longer password does not protect against a protocol flaw."
+          ],
+          [
+            "3 Scenario tabs",
+            "WPA2 4-Way Handshake (CCMP Nonce Reset), All-Zero Key Bug (CVE-2017-13082), and Live XOR Lab (HTTP vs. HTTPS/TLS 1.3 + HSTS & SSLStrip)",
+            "Progresses from nonce reuse to full key compromise and finishes with application-layer Defense-in-Depth."
+          ],
+          [
+            "7-Step Timeline & MitM Blocking",
+            "Interactive view of AP, MitM attacker, and Client where Message 4 is blocked and Message 3 is retransmitted",
+            "Makes visible that the attack operates entirely using standard 802.11 retransmissions."
+          ],
+          [
+            "Live XOR Keystream Visualizer",
+            "Byte-by-byte computation of C1 ⊕ C2 = P1 ⊕ P2 once PN resets to 1",
+            "Mathematically proves why reusing a nonce in stream/counter ciphers directly enables plaintext recovery without knowing the AES key."
+          ],
+          [
+            "Protocol & Crypto Trace + Client State Machine & Key Memory",
+            "Chronological log, live ptk_installed flag, packet counter (PN), and RAM contents of the key buffer",
+            "Pinpoints exactly where the client's state machine goes wrong — including RAM clearing in CVE-2017-13082."
+          ],
+          [
+            "Secure Code & Mitigation",
+            "The actual wpa_supplicant C patch alongside configuration and protocol mitigations (WPA3-SAE)",
+            "Bridges theoretical cryptanalysis to concrete software engineering in a real-world codebase."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable (Unpatched WPA2): The client reinstalls the Pairwise Transient Key (PTK) every time a valid Message 3 arrives, resetting the PN counter back to 1."
+      },
+      {
+        "type": "bullet",
+        "text": "Half Fix (Strong 64-char Password): Maximizes the Wi-Fi password strength, but changes nothing in the client's state machine. Because KRACK never brute-forces the key, every attack still succeeds effortlessly."
+      },
+      {
+        "type": "bullet",
+        "text": "Secure (Patched Client / WPA3): The client tracks via a state flag (ptk_installed) that the PTK is already installed and refuses to reinstall it upon a retransmitted Message 3, keeping the PN counter incrementing smoothly."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Walk through the normal handshake and have the MitM block Message 4:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable (Unpatched WPA2) | Scenario 1: 4-Way Handshake."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open krack_security_lab.html via the Preview button in Scenario 1 (WPA2 4-Way Handshake). Step slowly through the first part of the 7-step timeline: the Access Point and Client exchange Messages 1 through 3, after which the Client installs the PTK (PN = 1) and sends Message 4 back."
+      },
+      {
+        "type": "paragraph",
+        "text": "Highlight the pivotal moment in the middle: the MitM attacker blocks Message 4 so it never reaches the Access Point. The Client believes the connection is active and sends its first encrypted data packet (PN = 1). Meanwhile, the Access Point assumes Message 3 was lost and retransmits Message 3 as required by the 802.11 standard."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Trigger key reinstallation and crack the cookie with XOR:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | Scenario 1: Live XOR Keystream Visualizer."
+      },
+      {
+        "type": "paragraph",
+        "text": "Continue through the next steps in the timeline where the Client accepts the retransmitted Message 3. Immediately point to the Client State Machine & Key Memory: the existing PTK is reinstalled and the packet counter PN drops back from 2 to 1."
+      },
+      {
+        "type": "paragraph",
+        "text": "Send the second encrypted packet — now encrypted with the exact same key AND the exact same nonce (PN = 1). Open the Live XOR Keystream Visualizer and walk through the math aloud with the class:"
+      },
+      {
+        "type": "bullet",
+        "text": "C1 = P1 ⊕ Keystream and C2 = P2 ⊕ Keystream"
+      },
+      {
+        "type": "bullet",
+        "text": "Computing C1 ⊕ C2 cancels out the unknown Keystream, leaving P1 ⊕ P2."
+      },
+      {
+        "type": "bullet",
+        "text": "Because the structure of a standard packet (such as HTTP headers) is largely predictable (known plaintext), the secret session cookie is exposed byte by byte in plaintext."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Debunk the myth that a strong password helps:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Half Fix (Strong 64-char Password) | Scenario 1."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Half Fix (Strong 64-char Password) and ask the class whether the attack will now fail. Repeat the handshake simulation."
+      },
+      {
+        "type": "paragraph",
+        "text": "Show in the Client State Machine that although the PTK is derived from a much stronger password, protocol behavior is identical: PN resets to 1 again and the XOR attack succeeds once more. Emphasize the lesson: against a protocol flaw, password strength or key entropy makes no difference."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Show the most severe variant: All-Zero Encryption Key (Linux/Android):"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | Scenario 2: All-Zero Key Bug (CVE-2017-13082)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Scenario 2 (All-Zero Key Bug). Explain how a well-intentioned security hardening measure in wpa_supplicant (at the time shipped on nearly all Linux and Android 6.0+ devices) made the bug dramatically worse: after installing the PTK the first time, the client zeroed out the key in RAM to prevent memory dump leakage."
+      },
+      {
+        "type": "paragraph",
+        "text": "Trigger the retransmission of Message 3 and point to Key Memory: the client reinstalls the contents of that cleared RAM buffer — a key consisting entirely of zeroes (00:00:00:...). Then click the button to inject the forged HTTP redirect: because the attacker now knows the exact all-zero key, they can not only decrypt traffic, but also forge and inject arbitrary packets."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Test custom plaintexts and demonstrate Defense-in-Depth:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Scenario 3: Live XOR Lab (HTTP vs. HTTPS/TLS 1.3 + HSTS & SSLStrip)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open Scenario 3 (Live XOR Lab). Type two short custom plaintexts live (or use the presets) to show the class directly how C1 ⊕ C2 leaks information over plaintext HTTP."
+      },
+      {
+        "type": "paragraph",
+        "text": "Next, switch to HTTPS/TLS 1.3 and point out that the attacker now only recovers unreadable TLS ciphertext: the Wi-Fi layer is broken, yet the transport layer above absorbs the impact (Defense-in-Depth). Immediately follow up by showing SSLStrip with and without HSTS to explain why websites need HSTS (and ideally HSTS Preload) so a MitM attacker on Wi-Fi cannot downgrade the browser back to HTTP."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Enable the client patch and review the real C code:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Secure (Patched Client / WPA3) | Secure Code & Mitigation."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Secure (Patched Client / WPA3) and repeat Scenario 1 (or Scenario 2). Point to the ptk_installed flag in the Protocol & Crypto Trace and State Machine: as soon as Message 3 arrives a second time, the client sees the key is already active, refuses reinstallation, and lets PN keep incrementing."
+      },
+      {
+        "type": "paragraph",
+        "text": "Conclude on the Secure Code & Mitigation tab and walk through the actual wpa_supplicant C patch. Emphasize a critical real-world takeaway for students: KRACK primarily targets the client (laptops, phones, IoT devices), so patching only the Wi-Fi router is not enough."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Why was KRACK particularly hard to remediate in practice for IoT and embedded devices? Because the 4-Way Handshake vulnerability resides on the client side, billions of smartphones, laptops, smart thermostats, and industrial sensors each needed a firmware update. Many older IoT devices never receive updates and therefore remain vulnerable on WPA2 networks even behind a fully patched Access Point."
+      },
+      {
+        "type": "bullet",
+        "text": "Why did this vulnerability go unnoticed for over ten years despite WPA2 being formally proven secure? The mathematical proof analyzed the cryptographic protocol on paper assuming a key is installed strictly once. However, the 802.11 specification left ambiguity about what an implementation should do when Message 3 is retransmitted — a textbook example of the gap between a formal protocol specification and a real state-machine implementation."
+      },
+      {
+        "type": "bullet",
+        "text": "How does KRACK connect to the other attacks in this series (CSRF, XXE, SQLi, CMDi, and Replay)? Whereas Replay shows what happens when a protocol fails to reject repeated messages, KRACK shows how a repeated control message (retransmission) can reset a receiver's cryptographic state and completely undermine an otherwise rock-solid cipher (AES-CCMP)."
+      }
+    ]
+  },
+  "replay": {
+    "id": "replay",
+    "source": "demo_replay_attack/instructie.docx",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "3 Live Security Modes + Virtual Clock: Switch between Vulnerable, Half Fix (Timestamp ±30s Only), and Secure (Timestamp + Nonce / Challenge / Rolling Code), and use ⏩ Clock +45s to demonstrate packet expiration after 30 seconds without waiting."
+      },
+      {
+        "type": "paragraph",
+        "text": "3-Column Network Pipeline & 3 Scenarios: Trigger a legitimate action on the Client on the left (Bank API with HMAC-SHA256, Login Pass-the-Hash, or 433 MHz Smart Lock), intercept the packet automatically in the middle, and test Replay 1x, ⚡ Burst Replay (3x fast) (to break the 30s window in Mode 2), and ✏️ Tamper Payload (to prove that HMAC blocks tampering, but NOT replay)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Under the hood: Inspect the 4 validation steps per request in the Execution Trace, monitor the live Nonce Cache & Rolling Counter, and walk through the Secure Code (OWASP) for Python, Node.js, PHP, and Java."
+      },
+      {
+        "type": "paragraph",
+        "text": "The Replay Attack Security Lab (replay_security_lab.html) makes the core principle of a replay attack tangible: an attacker never has to break encryption, hashes, or cryptographic signatures. Because a valid intercepted message is resubmitted completely unchanged, a server without additional freshness verification cannot tell whether the request is new or repeated."
+      },
+      {
+        "type": "paragraph",
+        "text": "Structure of the demo"
+      },
+      {
+        "type": "paragraph",
+        "text": "The interface uses a 3-column network pipeline so students literally watch traffic between Client and Server get intercepted and replayed:"
+      },
+      {
+        "type": "table",
+        "rows": [
+          [
+            "Component",
+            "What it shows",
+            "Learning objective"
+          ],
+          [
+            "Security Modes & Virtual Clock (top bar)",
+            "Choice of Vulnerable, Half Fix (Timestamp ±30s Only), and Secure (Timestamp + Nonce / Challenge / Rolling Code), plus the ⏩ Clock +45s button",
+            "Demonstrates how time windows work without waiting and why a timestamp alone is not enough."
+          ],
+          [
+            "3 Scenario tabs",
+            "Bank API (HMAC-SHA256), Login (Pass-the-Hash), and 433 MHz Smart Lock",
+            "Proves that replay attacks occur at every layer: from web APIs and authentication to physical RF and IoT systems."
+          ],
+          [
+            "3-Column Network Pipeline",
+            "Legitimate Client on the left, MitM Sniffer in the middle (with Replay 1x, ⚡ Burst Replay (3x fast), and ✏️ Tamper Payload), and Server on the right",
+            "Makes the distinction between integrity (tampering) and uniqueness/freshness (replay) immediately clear in one click."
+          ],
+          [
+            "Execution Trace (4 validation steps)",
+            "Step-by-step server validation of authenticity/signature, timestamp, nonce/counter, and final execution",
+            "Shows precisely which layer stops a request or mistakenly lets it through."
+          ],
+          [
+            "Nonce Cache & Rolling Counter",
+            "Live memory of previously used nonces, active challenges, and the lock's expected counter value",
+            "Makes the stateful side of replay protection concrete, including why expiration windows are necessary."
+          ],
+          [
+            "Secure Code (OWASP)",
+            "Replay prevention implementation patterns in Python, Node.js, PHP, and Java",
+            "Connects protocol design directly to secure backend code."
+          ]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "The core of the three security modes"
+      },
+      {
+        "type": "bullet",
+        "text": "Vulnerable: The server only checks whether the signature, hash, or radio code is valid on its own. Any previously valid packet can be replayed indefinitely."
+      },
+      {
+        "type": "bullet",
+        "text": "Half Fix (Timestamp ±30s Only): The server requires a timestamp within a 30-second window. Stale packets are rejected, yet within those 30 seconds an attacker can still replay the intercepted packet rapidly multiple times."
+      },
+      {
+        "type": "bullet",
+        "text": "Secure (Timestamp + Nonce / Challenge / Rolling Code): Combines a time window with a one-time unique identifier per request (a cryptographic nonce stored in the Nonce Cache, a one-time server challenge during login, or a strictly increasing rolling counter on the smart lock)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Step-by-step guide for the classroom demonstration"
+      },
+      {
+        "type": "paragraph",
+        "text": "1. Perform a legitimate transfer and intercept the packet:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | Scenario 1: Bank API (HMAC-SHA256)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open replay_security_lab.html via the Preview button and send a normal Bank API transfer from the Client on the left."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point the class to the MitM Sniffer in the center: the packet has been captured and carries a valid HMAC-SHA256 signature. Emphasize that the attacker does not know the secret HMAC key."
+      },
+      {
+        "type": "paragraph",
+        "text": "2. Show the difference between tampering and replay:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Vulnerable | MitM Sniffer: Tamper Payload vs. Replay 1x."
+      },
+      {
+        "type": "paragraph",
+        "text": "In the MitM Sniffer, first click ✏️ Tamper Payload (for instance changing the amount or recipient) and send the packet. Show in the Execution Trace that the server blocks it immediately: the HMAC signature no longer matches."
+      },
+      {
+        "type": "paragraph",
+        "text": "Ask the class: \"So the cryptography works flawlessly — are we safe now?\" Then click Replay 1x on the unmodified packet. The transfer executes again and the balance drops a second time. The takeaway: integrity (HMAC) prevents modification, not repetition."
+      },
+      {
+        "type": "paragraph",
+        "text": "3. Break the 'partial fix' that uses only a timestamp:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Half Fix (Timestamp ±30s Only) | Clock +45s and Burst Replay."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch at the top to Half Fix (Timestamp ±30s Only) and send a fresh transfer from the Client."
+      },
+      {
+        "type": "paragraph",
+        "text": "Now demonstrate both the strength and the weakness of a time window in two quick steps:"
+      },
+      {
+        "type": "bullet",
+        "text": "First click ⚡ Burst Replay (3x fast). Because the packet is only a few seconds old and falls inside the ±30-second window, the server executes the exact same transaction three extra times immediately."
+      },
+      {
+        "type": "bullet",
+        "text": "Next click ⏩ Clock +45s and press Replay 1x again. Now the server does reject the packet because the timestamp has expired. Conclusion: a timestamp only limits the attack's lifetime, but cannot prevent replay within the window."
+      },
+      {
+        "type": "paragraph",
+        "text": "4. Enable Timestamp + Nonce and inspect the Nonce Cache:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Mode: Secure (Timestamp + Nonce) | Nonce Cache."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Secure (Timestamp + Nonce / Challenge / Rolling Code) and perform another legitimate transfer."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open the Nonce Cache at the bottom and show that the server immediately stores the request's unique nonce. Then click Replay 1x or ⚡ Burst Replay (3x fast) in the Sniffer: the Execution Trace confirms that both the HMAC and timestamp are still valid, yet step 3 blocks the request because the nonce has already been seen. Explain why both are needed together: the nonce prevents replay within the window, while the timestamp lets the server safely evict expired nonces from memory after 30 seconds."
+      },
+      {
+        "type": "paragraph",
+        "text": "5. Demonstrate Pass-the-Hash and Challenge-Response:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Scenario 2: Login (Pass-the-Hash) | Vulnerable and Secure."
+      },
+      {
+        "type": "paragraph",
+        "text": "Switch to Scenario 2 (Login Pass-the-Hash) in Vulnerable mode. Let the Client log in and replay the captured login packet with Replay 1x."
+      },
+      {
+        "type": "paragraph",
+        "text": "Point students to a common design flaw: hashing the password on the client side does not defend against eavesdropping, because the static hash itself becomes the password equivalent (Pass-the-Hash). Then switch to Secure and repeat: the server now issues a one-time Challenge for every login attempt, making any captured response worthless on a second try."
+      },
+      {
+        "type": "paragraph",
+        "text": "6. Close with physical security: static RF codes vs. Rolling Codes:"
+      },
+      {
+        "type": "paragraph",
+        "text": "Scenario 3: 433 MHz Smart Lock | Vulnerable and Secure."
+      },
+      {
+        "type": "paragraph",
+        "text": "Open Scenario 3 (433 MHz Smart Lock) in Vulnerable mode. Have the Client unlock the lock and click Replay 1x in the Sniffer: the captured radio signal unlocks it over and over again (just like older garage doors and cheap wireless switches)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Finally, switch to Secure and inspect the Rolling Counter. Every button press cryptographically advances the counter; once the server accepts a newer counter value, all previously captured signals become permanently invalid. Wrap up with a quick look at the Secure Code (OWASP) tab to show how to implement this in Python, Node.js, PHP, or Java (for example using Redis for the Nonce Cache)."
+      },
+      {
+        "type": "paragraph",
+        "text": "Discussion questions for the end of the lecture"
+      },
+      {
+        "type": "bullet",
+        "text": "Doesn't HTTPS (TLS) automatically stop replay attacks? At the network layer, TLS protects against an external eavesdropper (via per-connection sequence numbers), but not in every real-world architecture. Whenever a request traverses proxies, load balancers, message queues, webhooks (such as Stripe or GitHub), or locally stored API tokens — or over wireless RF protocols without TLS — application-layer replay protection remains essential."
+      },
+      {
+        "type": "bullet",
+        "text": "How do you scale a Nonce Cache in a real multi-server backend? If a user hits server A and the replayed request lands on server B, in-process local memory no longer works. Production environments therefore use a shared, low-latency store such as Redis with a TTL (Time-To-Live) slightly longer than the accepted timestamp window, combined with NTP clock synchronization between client and server."
+      },
+      {
+        "type": "bullet",
+        "text": "Are modern cars using Rolling Codes 100% immune to replay? Not completely: in a RollJam attack, the attacker deliberately jams the radio frequency while capturing the first rolling code. The owner presses the button a second time, the attacker captures code 2 as well and immediately transmits code 1 so the car unlocks — while keeping the unused code 2 in reserve for later. That makes a great bridge to the difference between one-way rolling codes and short-range mutual challenge-response."
+      }
+    ]
+  }
+}

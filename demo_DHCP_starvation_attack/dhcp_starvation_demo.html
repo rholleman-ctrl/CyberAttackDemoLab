@@ -1,0 +1,1797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DHCP Starvation &amp; Defense-in-Depth Lab — Interactive Security Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (100% OFFLINE, NO CDNS)
+           ========================================================= */
+        :root {
+            --bg-app: #0b1120;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --cyan: #38bdf8;
+            --cyan-bg: rgba(56, 189, 248, 0.14);
+            --cyan-border: rgba(56, 189, 248, 0.45);
+            --green: #22c55e;
+            --green-bg: rgba(34, 197, 94, 0.14);
+            --green-border: rgba(34, 197, 94, 0.5);
+            --red: #ef4444;
+            --red-bg: rgba(239, 68, 68, 0.15);
+            --red-border: rgba(239, 68, 68, 0.52);
+            --amber: #f59e0b;
+            --amber-bg: rgba(245, 158, 11, 0.15);
+            --amber-border: rgba(245, 158, 11, 0.52);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* =========================================================
+           SANDBOX BADGE & TOP BAR
+           ========================================================= */
+        .sandbox-strip {
+            background: rgba(56, 189, 248, 0.11);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+            padding: 6px 20px;
+            text-align: center;
+            font-size: 0.77rem;
+            color: #bae6fd;
+            font-weight: 600;
+        }
+
+        .topbar {
+            background: #0f172a;
+            border-bottom: 1px solid var(--border);
+            padding: 12px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        .topbar-inner {
+            max-width: 1560px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(34, 197, 94, 0.22));
+            border: 1px solid var(--cyan-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--cyan);
+            flex-shrink: 0;
+        }
+
+        .brand h1 { font-size: 1.12rem; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+        .brand p { font-size: 0.76rem; color: var(--text-muted); }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.76rem;
+            font-weight: 700;
+            border-radius: var(--radius-sm);
+            padding: 7px 11px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+        .btn-mode-vuln.active { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.4); }
+        .btn-mode-half.active { background: #d97706; color: #fff; box-shadow: 0 2px 10px rgba(217, 119, 6, 0.4); }
+        .btn-mode-safe.active { background: #16a34a; color: #fff; box-shadow: 0 2px 10px rgba(22, 163, 74, 0.4); }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-reset:hover { background: #29384e; border-color: #475569; }
+
+        .mode-banner {
+            background: #131d31;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.8rem;
+        }
+
+        .mode-banner-inner {
+            max-width: 1560px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.71rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            white-space: nowrap;
+        }
+        .pill-red   { background: var(--red-bg);   color: #fca5a5; border: 1px solid var(--red-border); }
+        .pill-amber { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-border); }
+        .pill-green { background: var(--green-bg); color: #86efac; border: 1px solid var(--green-border); }
+        .pill-cyan  { background: var(--cyan-bg);  color: #bae6fd; border: 1px solid var(--cyan-border); }
+
+        /* =========================================================
+           MAIN LAYOUT (2 COLUMNS TOP + INSPECTION BOTTOM)
+           ========================================================= */
+        .container {
+            max-width: 1560px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .top-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.98fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+        @media (max-width: 1180px) {
+            .top-grid { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel-header {
+            padding: 11px 16px;
+            background: rgba(30, 41, 59, 0.78);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .panel-title { font-size: 0.92rem; font-weight: 800; color: #fff; }
+        .panel-body { padding: 14px 15px; display: flex; flex-direction: column; gap: 13px; flex: 1; }
+
+        /* =========================================================
+           SVG NETWORK TOPOLOGY (5 NODES)
+           ========================================================= */
+        .topology-stage {
+            position: relative;
+            background: radial-gradient(circle at 50% 48%, #162238 0%, #0b1120 78%);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px 14px;
+            min-height: 360px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: auto auto auto;
+            gap: 24px 14px;
+            align-items: center;
+            justify-items: center;
+            overflow: hidden;
+        }
+
+        @media (max-width: 680px) {
+            .topology-stage {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto auto auto;
+                gap: 18px 10px;
+                padding: 14px 8px;
+            }
+        }
+
+        #topology-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #packet-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .net-node {
+            position: relative;
+            z-index: 5;
+            width: 100%;
+            max-width: 215px;
+            background: #131e33;
+            border: 1.5px solid var(--border);
+            border-radius: 10px;
+            padding: 9px 10px;
+            text-align: center;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        /* 5-node positioning: Server top-center, Switch center, 3 clients bottom */
+        .node-server  { grid-column: 2; grid-row: 1; border-color: rgba(34, 197, 94, 0.55); }
+        .node-switch  { grid-column: 2; grid-row: 2; border-color: rgba(56, 189, 248, 0.55); background: #18253d; max-width: 240px; }
+        .node-docent  { grid-column: 1; grid-row: 3; border-color: rgba(56, 189, 248, 0.45); }
+        .node-student { grid-column: 2; grid-row: 3; border-color: rgba(148, 163, 184, 0.5); }
+        .node-host3   { grid-column: 3; grid-row: 3; border-color: rgba(239, 68, 68, 0.45); }
+
+        @media (max-width: 680px) {
+            .node-server  { grid-column: 1 / span 2; grid-row: 1; }
+            .node-switch  { grid-column: 1 / span 2; grid-row: 2; }
+            .node-docent  { grid-column: 1; grid-row: 3; }
+            .node-student { grid-column: 2; grid-row: 3; }
+            .node-host3   { grid-column: 1 / span 2; grid-row: 4; }
+        }
+
+        .net-node.state-ok      { border-color: var(--green); box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25); }
+        .net-node.state-danger  { border-color: var(--red);   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); }
+        .net-node.state-amber   { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28); }
+
+        .node-title { font-size: 0.79rem; font-weight: 800; color: #fff; }
+        .node-meta {
+            font-family: var(--font-mono);
+            font-size: 0.67rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+            line-height: 1.38;
+        }
+        .node-badges {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 4px;
+            margin-top: 5px;
+        }
+        .mini-badge {
+            font-family: var(--font-mono);
+            font-size: 0.62rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: #cbd5e1;
+        }
+        .mb-green { background: var(--green-bg); color: #86efac; border-color: var(--green-border); }
+        .mb-red   { background: var(--red-bg);   color: #fca5a5; border-color: var(--red-border); }
+        .mb-amber { background: var(--amber-bg); color: #fcd34d; border-color: var(--amber-border); }
+        .mb-cyan  { background: var(--cyan-bg);  color: #bae6fd; border-color: var(--cyan-border); }
+
+        /* Animated packet */
+        .packet-chip {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-family: var(--font-mono);
+            font-size: 0.66rem;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+            border: 1.5px solid #fff;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .pkt-legit  { background: #16a34a; color: #fff; border-color: #86efac; }
+        .pkt-starve { background: #dc2626; color: #fff; border-color: #fca5a5; }
+        .pkt-drop   { background: #d97706; color: #fff; border-color: #fde68a; }
+        .pkt-info   { background: #0284c7; color: #fff; border-color: #7dd3fc; }
+
+        /* =========================================================
+           CONTROL PANEL BELOW TOPOLOGY
+           ========================================================= */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        @media (max-width: 720px) { .controls-grid { grid-template-columns: 1fr; } }
+
+        .btn-action {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 9px;
+            border: 1px solid transparent;
+            font-size: 0.79rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+            color: #fff;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .btn-action span.sub { font-size: 0.69rem; font-weight: 500; opacity: 0.88; }
+        .btn-action:hover:not(:disabled) { filter: brightness(1.08); }
+        .btn-action:active:not(:disabled) { transform: scale(0.99); }
+        .btn-action:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .act-cyan  { background: linear-gradient(135deg, #0284c7, #2563eb); }
+        .act-red   { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+        .act-amber { background: linear-gradient(135deg, #d97706, #b45309); }
+        .act-green { background: linear-gradient(135deg, #16a34a, #0284c7); }
+
+        .toggle-bar {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 10px 13px;
+            font-size: 0.8rem;
+        }
+        .toggle-bar.active-rogue {
+            border-color: var(--red-border);
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .switch-toggle {
+            position: relative;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+        .switch-toggle input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #334155;
+            transition: 0.2s;
+            border-radius: 999px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #fff;
+            transition: 0.2s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #dc2626; }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* =========================================================
+           RIGHT: LIVE DHCP IP POOL VISUALIZER (4x4 GRID) + STUDENT CARD
+           ========================================================= */
+        .meter-wrap {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 11px 13px;
+        }
+        .meter-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 7px;
+        }
+        .meter-track {
+            width: 100%;
+            height: 13px;
+            background: #1e293b;
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+        .meter-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            transition: width 0.3s ease, background 0.3s ease;
+            background: #22c55e;
+        }
+
+        .pool-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+        }
+        @media (max-width: 600px) {
+            .pool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        .ip-tile {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 7px 8px;
+            font-family: var(--font-mono);
+            font-size: 0.67rem;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            transition: all 0.2s ease;
+        }
+        .ip-tile.free { border-color: #273549; opacity: 0.85; }
+        .ip-tile.legit { border-color: var(--green-border); background: var(--green-bg); }
+        .ip-tile.starve { border-color: var(--red-border); background: var(--red-bg); }
+
+        .ip-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+        .ip-addr { font-weight: 800; color: #fff; font-size: 0.69rem; }
+        .ip-tag {
+            font-family: var(--font-sans);
+            font-size: 0.58rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .tag-free   { background: #1e293b; color: #94a3b8; }
+        .tag-legit  { background: #16a34a; color: #fff; }
+        .tag-starve { background: #dc2626; color: #fff; }
+        .ip-mac { color: var(--text-muted); font-size: 0.63rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ip-lease { color: var(--text-dim); font-size: 0.62rem; }
+
+        /* Student Laptop network status card */
+        .student-card {
+            background: var(--bg-input);
+            border: 1.5px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .student-card.st-ok     { border-color: var(--green-border); background: rgba(34, 197, 94, 0.08); }
+        .student-card.st-apipa  { border-color: var(--amber-border); background: rgba(245, 158, 11, 0.09); }
+        .student-card.st-rogue  { border-color: var(--red-border);   background: rgba(239, 68, 68, 0.11); }
+
+        .kv-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 14px;
+            margin-top: 8px;
+            font-size: 0.76rem;
+        }
+        .kv-item span.k { display: block; font-size: 0.68rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; }
+        .kv-item span.v { font-family: var(--font-mono); font-weight: 700; color: #fff; }
+
+        /* =========================================================
+           BOTTOM INSPECTION PANEL (4 TABS)
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 12px;
+            gap: 4px;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.81rem;
+            font-weight: 700;
+            padding: 11px 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { color: #fff; }
+        .tab-btn.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+
+        .tab-content { display: none; padding: 16px; }
+        .tab-content.active { display: block; }
+
+        /* Tab 1: Wireshark */
+        .wireshark-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+            gap: 16px;
+        }
+        @media (max-width: 1080px) { .wireshark-grid { grid-template-columns: 1fr; } }
+
+        .table-scroll {
+            max-height: 295px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--bg-input);
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.74rem;
+        }
+        .data-table th, .data-table td {
+            text-align: left;
+            padding: 7px 9px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            word-break: break-word;
+        }
+        .data-table th {
+            font-family: var(--font-sans);
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            background: rgba(15, 23, 42, 0.88);
+            position: sticky;
+            top: 0;
+        }
+
+        .pkt-row { cursor: pointer; }
+        .pkt-row:hover { background: rgba(56, 189, 248, 0.08); }
+        .pkt-row.selected { background: rgba(56, 189, 248, 0.18); }
+
+        .detail-pane {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 12px 14px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.58;
+            white-space: pre-wrap;
+            color: #cbd5e1;
+            min-height: 295px;
+            max-height: 295px;
+            overflow-y: auto;
+        }
+
+        /* Tab 2: Switch Tables */
+        .switch-tables-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 1024px) { .switch-tables-grid { grid-template-columns: 1fr; } }
+
+        /* Tab 3: Code Comparison */
+        .compare-section { margin-bottom: 18px; }
+        .compare-section:last-child { margin-bottom: 0; }
+        .compare-title { font-size: 0.88rem; font-weight: 800; color: #fff; margin-bottom: 8px; }
+        .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .code-card.bad  { border-color: var(--red-border); }
+        .code-card.good { border-color: var(--green-border); }
+        .code-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .code-pre {
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+        }
+
+        /* Tab 4: Educational Explanation */
+        .edu-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+        @media (max-width: 900px) { .edu-grid { grid-template-columns: 1fr; } }
+        .edu-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+        }
+        .edu-card h3 { font-size: 0.87rem; font-weight: 800; color: #fff; margin-bottom: 6px; }
+        .edu-card p { font-size: 0.79rem; color: var(--text-muted); line-height: 1.6; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid var(--cyan);
+            padding: 9px 15px;
+            border-radius: 9px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- SANDBOX BADGE -->
+    <div class="sandbox-strip">
+        🛡️ 100% Client-Side Simulated Lab (VLAN 10 — 192.168.10.0/24) — Completely offline with fictional network and DHCP data
+    </div>
+
+    <!-- 1. TOP BAR WITH 3 LIVE SECURITY MODES + RESET -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                        <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                        <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                        <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                    </svg>
+                </div>
+                <div>
+                    <h1>DHCP Starvation &amp; Defense-in-Depth Lab</h1>
+                    <p>Layer 2/3 Simulation: DORA, MAC/CHADDR Spoofing, Rogue DHCP, Port Security &amp; DHCP Snooping</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (Standard L2 Switch)
+                    </button>
+                    <button id="btn-mode-half" class="btn btn-mode-half" onclick="setMode('half')">
+                        2. Partial Fix (Port Security Only)
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure (DHCP Snooping + Verify MAC + Rate Limit + Port Security)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetSimulation()">↺ Reset Simulation</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE INFO BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="pill pill-red">PORT SECURITY: OFF | DHCP SNOOPING: OFF</div>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- 2. MAIN SCREEN (2 COLUMNS TOP) -->
+        <div class="top-grid">
+
+            <!-- LEFT: INTERACTIVE SVG NETWORK TOPOLOGY + STEP CONTROLS -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Interactive Network Topology — VLAN 10 (192.168.10.0/24)</div>
+                    <span id="anim-status-pill" class="pill pill-cyan">Ready</span>
+                </div>
+                <div class="panel-body">
+                    <div id="topology-stage" class="topology-stage">
+                        <svg id="topology-svg" aria-hidden="true"></svg>
+                        <div id="packet-layer" aria-hidden="true"></div>
+
+                        <!-- Node 1: Legitimate DHCP Server -->
+                        <div id="node-server" class="net-node node-server">
+                            <div class="node-title">🖥️ Legitimate DHCP Server</div>
+                            <div class="node-meta">192.168.10.1<br>MAC: 00:1A:2B:00:00:01</div>
+                            <div class="node-badges">
+                                <span class="mini-badge mb-cyan">Uplink Gi0/1</span>
+                                <span id="badge-gi01-trust" class="mini-badge">Default</span>
+                            </div>
+                        </div>
+
+                        <!-- Node 2: Layer 2 Switch -->
+                        <div id="node-switch" class="net-node node-switch">
+                            <div class="node-title">🔀 Layer 2 Switch</div>
+                            <div class="node-meta">VLAN 10 — Access Switch</div>
+                            <div class="node-badges">
+                                <span id="sw-badge-ps" class="mini-badge">Port Sec: OFF</span>
+                                <span id="sw-badge-snoop" class="mini-badge">Snooping: OFF</span>
+                                <span id="sw-badge-vmac" class="mini-badge">Verify MAC: OFF</span>
+                            </div>
+                        </div>
+
+                        <!-- Node 3: Instructor PC -->
+                        <div id="node-docent" class="net-node node-docent">
+                            <div class="node-title">💻 Instructor PC</div>
+                            <div class="node-meta">Port Fa0/1<br>AA:BB:CC:11:11:01</div>
+                            <div class="node-badges">
+                                <span id="badge-docent-ip" class="mini-badge">No IP</span>
+                            </div>
+                        </div>
+
+                        <!-- Node 4: Student Laptop -->
+                        <div id="node-student" class="net-node node-student">
+                            <div class="node-title">🎓 Student Laptop</div>
+                            <div class="node-meta">Port Fa0/2<br>AA:BB:CC:22:22:02</div>
+                            <div class="node-badges">
+                                <span id="badge-student-ip" class="mini-badge">No IP</span>
+                            </div>
+                        </div>
+
+                        <!-- Node 5: Test Host (Fa0/3) -->
+                        <div id="node-host3" class="net-node node-host3">
+                            <div class="node-title">🧪 Test Host (Fa0/3)</div>
+                            <div class="node-meta">Port Fa0/3<br>DE:AD:BE:EF:00:03</div>
+                            <div class="node-badges">
+                                <span id="badge-host3-port" class="mini-badge mb-green">Port: UP</span>
+                                <span id="badge-host3-rogue" class="mini-badge mb-red" style="display:none;">ROGUE DHCP</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Control Panel below SVG -->
+                    <div class="controls-grid">
+                        <button id="btn-step1" class="btn-action act-cyan" onclick="runNormalDora('docent')">
+                            <span>Step 1: Normal DHCP DORA (Instructor PC)</span>
+                            <span class="sub">Discover → Offer → Request → Ack on Fa0/1</span>
+                        </button>
+
+                        <button id="btn-step3" class="btn-action act-green" onclick="runStudentRequest()">
+                            <span>Step 3: New Client (Student Laptop Requests IP)</span>
+                            <span class="sub">Test impact: Valid IP, APIPA (DoS), or Rogue IP</span>
+                        </button>
+
+                        <button id="btn-step2a" class="btn-action act-red" onclick="runStarvation('l2mac')">
+                            <span>Step 2a: L2 MAC Spoofing (wave of 8 requests)</span>
+                            <span class="sub">Changing L2 Src MAC + CHADDR on Fa0/3</span>
+                        </button>
+
+                        <button id="btn-step2b" class="btn-action act-amber" onclick="runStarvation('chaddr')">
+                            <span>Step 2b: Bypass Test — CHADDR Spoofing (8 requests)</span>
+                            <span class="sub">Fixed real L2 MAC, changing DHCP CHADDR</span>
+                        </button>
+
+                        <div id="rogue-toggle-bar" class="toggle-bar">
+                            <div>
+                                <strong style="color:#fff;">Simulate Rogue DHCP Server on Fa0/3</strong>
+                                <div style="font-size:0.72rem;color:var(--text-muted);font-family:var(--font-mono);">
+                                    Hands out 10.66.6.x | Gateway: 10.66.6.1 | DNS: 10.66.6.53
+                                </div>
+                            </div>
+                            <label class="switch-toggle" aria-label="Simulate Rogue DHCP Server on Fa0/3">
+                                <input id="toggle-rogue" type="checkbox" onchange="toggleRogueDhcp()">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT: LIVE DHCP IP POOL VISUALIZER (16 ADDRESSES) + STUDENT STATUS -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Live DHCP IP Pool Visualizer (192.168.10.100 – .115)</div>
+                    <span id="pool-count-pill" class="pill pill-green">0 / 16 in use (0%)</span>
+                </div>
+                <div class="panel-body">
+                    <!-- Utilization Meter -->
+                    <div class="meter-wrap">
+                        <div class="meter-head">
+                            <span>Pool Utilization (Legitimate DHCP Server)</span>
+                            <span id="pool-meter-label" style="font-family:var(--font-mono);color:#86efac;">0% — Sufficient space</span>
+                        </div>
+                        <div class="meter-track">
+                            <div id="pool-meter-fill" class="meter-fill"></div>
+                        </div>
+                    </div>
+
+                    <!-- 4x4 IP Grid -->
+                    <div id="pool-grid" class="pool-grid"></div>
+
+                    <!-- Student Laptop Network Status -->
+                    <div id="student-status-card" class="student-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <strong style="font-size:0.84rem;color:#fff;">🎓 Student Laptop Network Status (Fa0/2)</strong>
+                            <span id="student-conn-pill" class="pill pill-cyan">Waiting for IP request</span>
+                        </div>
+                        <div class="kv-list">
+                            <div class="kv-item"><span class="k">IP Address</span><span id="st-ip" class="v">-</span></div>
+                            <div class="kv-item"><span class="k">Subnet Mask</span><span id="st-mask" class="v">-</span></div>
+                            <div class="kv-item"><span class="k">Default Gateway</span><span id="st-gw" class="v">-</span></div>
+                            <div class="kv-item"><span class="k">DNS Server</span><span id="st-dns" class="v">-</span></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. BOTTOM INSPECTION PANEL (4 TABS) -->
+        <section class="panel">
+            <div class="tabs-bar" role="tablist">
+                <button id="tab-btn-wireshark" class="tab-btn active" onclick="switchTab('wireshark')">
+                    1. Wireshark-Style Packet Inspector
+                </button>
+                <button id="tab-btn-switch" class="tab-btn" onclick="switchTab('switch')">
+                    2. Switch Tables (Port Security &amp; DHCP Snooping)
+                </button>
+                <button id="tab-btn-config" class="tab-btn" onclick="switchTab('config')">
+                    3. Vulnerable vs. Secure Configuration
+                </button>
+                <button id="tab-btn-edu" class="tab-btn" onclick="switchTab('edu')">
+                    4. Educational Explanation &amp; Defense-in-Depth
+                </button>
+            </div>
+
+            <!-- TAB 1: WIRESHARK-STYLE PACKET INSPECTOR -->
+            <div id="tab-wireshark" class="tab-content active">
+                <div class="wireshark-grid">
+                    <div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+                            <strong style="font-size:0.83rem;color:#fff;">Recent Network Frames (click for L2/L3/L7 details)</strong>
+                            <span id="pkt-count-label" style="font-family:var(--font-mono);font-size:0.73rem;color:var(--text-muted);">0 frames</span>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Time</th>
+                                        <th>Port</th>
+                                        <th>Type</th>
+                                        <th>Ethernet Src MAC</th>
+                                        <th>DHCP CHADDR</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pkt-table-body">
+                                    <tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:18px;">No DHCP frames captured yet. Start with Step 1 or Step 2.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div style="font-size:0.83rem;font-weight:800;color:#fff;margin-bottom:7px;">Frame Details (Layer 2 / Layer 3 / Layer 7 &amp; Switch Verdict)</div>
+                        <div id="pkt-detail-pane" class="detail-pane">Select a frame in the table on the left to inspect full Ethernet, IP/UDP, and DHCP fields (including CHADDR comparison and switch verdict).</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: SWITCH TABLES -->
+            <div id="tab-switch" class="tab-content">
+                <div class="switch-tables-grid">
+                    <div>
+                        <div style="font-size:0.84rem;font-weight:800;color:#fff;margin-bottom:8px;">Port Security &amp; Port Status per Interface</div>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Interface</th>
+                                        <th>Trust</th>
+                                        <th>Max MAC</th>
+                                        <th>Current MACs</th>
+                                        <th>Rate Limit</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="switch-ports-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div style="font-size:0.84rem;font-weight:800;color:#fff;margin-bottom:8px;">DHCP Snooping Binding Table (VLAN 10)</div>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>MAC Address</th>
+                                        <th>IP Address</th>
+                                        <th>Lease</th>
+                                        <th>VLAN</th>
+                                        <th>Interface</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="snooping-binding-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: VULNERABLE VS. SECURE CONFIGURATION -->
+            <div id="tab-config" class="tab-content">
+                <div class="compare-section">
+                    <div class="compare-title">1. Cisco IOS Layer 2 Switch — Port Security + DHCP Snooping + Verify MAC + Rate Limit</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Default access port without L2 protection</div>
+                            <div class="code-pre" style="color:#fca5a5;">! No Port Security and no DHCP Snooping enabled
+interface range FastEthernet0/1 - 24
+ switchport mode access
+ switchport access vlan 10
+! Any client can spoof unlimited MAC addresses,
+! send changing CHADDR fields, and transmit rogue DHCP OFFERs.</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#86efac;">✅ Secure: Full L2 Hardening (Cisco IOS Best Practice)</div>
+                            <div class="code-pre" style="color:#86efac;">! 1. Enable DHCP Snooping + MAC/CHADDR verification on VLAN 10
+ip dhcp snooping
+ip dhcp snooping vlan 10
+ip dhcp snooping verify mac-address
+
+! 2. Mark ONLY the uplink to the legitimate DHCP server as Trusted
+interface GigabitEthernet0/1
+ ip dhcp snooping trust
+
+! 3. Harden access ports with Port Security AND DHCP Rate Limiting
+interface range FastEthernet0/1 - 24
+ switchport mode access
+ switchport access vlan 10
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 5</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="compare-section">
+                    <div class="compare-title">2. DHCP Server Hardening &amp; Monitoring (ISC Kea / DHCPD + 802.1X NAC)</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Long lease times &amp; no pool monitoring</div>
+                            <div class="code-pre" style="color:#fca5a5;">// ISC Kea / DHCPD — long lease on guest network
+{
+  "subnet": "192.168.10.0/24",
+  "valid-lifetime": 604800, // 7 days! Pool stays exhausted for days
+  "pools": [{ "pool": "192.168.10.100 - 192.168.10.115" }]
+  // No alerting at >80% pool utilization, no 802.1X NAC
+}</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#86efac;">✅ Secure: Short leases, Pool alerting (&gt;80%) &amp; 802.1X</div>
+                            <div class="code-pre" style="color:#86efac;">// ISC Kea — shorter lease duration + SIEM/monitoring on high utilization
+{
+  "subnet": "192.168.10.0/24",
+  "valid-lifetime": 1800,   // 30 min on dynamic/guest VLANs
+  "renew-timer": 900,
+  "pools": [{ "pool": "192.168.10.100 - 192.168.10.250" }]
+}
+# Monitoring / SIEM rule:
+# ALERT if DHCP_POOL_USAGE > 80% OR DHCP_DISCOVER_RATE > 10/sec
+# Combine with IEEE 802.1X (NAC) so only authenticated hosts gain access.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: EDUCATIONAL EXPLANATION & DEFENSE-IN-DEPTH -->
+            <div id="tab-edu" class="tab-content">
+                <div class="edu-grid">
+                    <div class="edu-card">
+                        <h3>1. How Does DHCP DORA Work &amp; Why Is It Vulnerable?</h3>
+                        <p>
+                            New devices on a network request an IP address via four messages: <strong>Discover</strong> (broadcast), <strong>Offer</strong> (proposal from server), <strong>Request</strong> (selection by client), and <strong>Acknowledge</strong> (confirmation). Because a new device has no IP address or network identity yet, standard DHCP (RFC 2131) includes <strong>no authentication</strong>. The server blindly trusts the requested client identity and reserves an address from the limited IP pool.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>2. Why Is Port Security Alone Only a Partial Fix?</h3>
+                        <p>
+                            <strong>Port Security</strong> checks the Layer 2 <code>Ethernet Source MAC</code> address and restricts a port if too many different MAC addresses appear. However, a DHCP server assigns leases based on the Layer 7 <code>CHADDR</code> (Client Hardware Address) field inside the DHCP payload. By keeping its own fixed L2 MAC while varying the <code>CHADDR</code> field, a host completely bypasses Port Security. That is why <code>ip dhcp snooping verify mac-address</code> is essential.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>3. From Denial of Service to Rogue DHCP (MitM)</h3>
+                        <p>
+                            When the legitimate DHCP pool is 100% exhausted, new clients fall back to a self-assigned <strong>APIPA address</strong> (<code>169.254.x.x</code>) with no internet access (Denial of Service). If a malicious device starts its own <strong>Rogue DHCP server</strong> at that moment, it responds to new DISCOVER messages and hands out its own <em>Default Gateway</em> and <em>DNS server</em> — redirecting all network traffic from the new client.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>4. Defense-in-Depth: Multiple Layers Together</h3>
+                        <p>
+                            Effective protection combines <strong>Port Security</strong> (limits L2 MAC flooding), <strong>DHCP Snooping</strong> (only trusted uplinks may send <code>OFFER/ACK</code>, <code>verify mac-address</code> compares L2 MAC with CHADDR, and <code>limit rate</code> throttles floods), <strong>VLAN segmentation</strong>, <strong>IEEE 802.1X (NAC)</strong>, and at higher layers <strong>HTTPS/TLS 1.3 + HSTS</strong> so even with a redirected gateway, sensitive application data stays encrypted.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. CONSTANTS & INITIAL DATA
+           ========================================================= */
+        const NET = {
+            serverIp:  "192.168.10.1",
+            serverMac: "00:1A:2B:00:00:01",
+            docentMac: "AA:BB:CC:11:11:01",
+            studentMac:"AA:BB:CC:22:22:02",
+            host3Mac:  "DE:AD:BE:EF:00:03",
+            rogueGw:   "10.66.6.1",
+            rogueDns:  "10.66.6.53",
+            poolStart: 100,
+            poolSize:  16
+        };
+
+        /* =========================================================
+           2. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",     // 'vulnerable' | 'half' | 'safe'
+            rogueActive: false,
+            isRunning: false,
+            pool: [],               // 16 items: { ip, status: 'free'|'legit'|'starve', mac, host, lease }
+            docentIp: null,
+            studentNet: { status: "idle", ip: "-", mask: "-", gw: "-", dns: "-" },
+            host3PortStatus: "UP",  // 'UP' | 'RESTRICT'
+            host3LearnedMacs: new Set([NET.host3Mac]),
+            host3RateCount: 0,
+            snoopingBindings: [],   // { mac, ip, lease, vlan, iface }
+            packets: [],
+            selectedPktIdx: null,
+            pktSeq: 0
+        };
+
+        /* =========================================================
+           3. INITIALIZATION & RESET
+           ========================================================= */
+        function createInitialPool() {
+            const arr = [];
+            for (let i = 0; i < NET.poolSize; i++) {
+                arr.push({
+                    ip: `192.168.10.${NET.poolStart + i}`,
+                    status: "free",
+                    mac: "-",
+                    host: "-",
+                    lease: "-"
+                });
+            }
+            return arr;
+        }
+
+        function init() {
+            state.pool = createInitialPool();
+            setMode("vulnerable");
+            renderAll();
+            requestAnimationFrame(drawTopologyLines);
+            window.addEventListener("resize", drawTopologyLines);
+        }
+
+        function resetSimulation() {
+            state.isRunning = false;
+            state.pool = createInitialPool();
+            state.docentIp = null;
+            state.studentNet = { status: "idle", ip: "-", mask: "-", gw: "-", dns: "-" };
+            state.host3PortStatus = "UP";
+            state.host3LearnedMacs = new Set([NET.host3Mac]);
+            state.host3RateCount = 0;
+            state.snoopingBindings = [];
+            state.packets = [];
+            state.selectedPktIdx = null;
+            state.pktSeq = 0;
+            state.rogueActive = false;
+            document.getElementById("toggle-rogue").checked = false;
+            document.getElementById("rogue-toggle-bar").classList.remove("active-rogue");
+            document.getElementById("packet-layer").innerHTML = "";
+            setAnimStatus("Ready", "pill-cyan");
+            setButtonsDisabled(false);
+            renderAll();
+            drawTopologyLines();
+            showToast("Simulation, DHCP pool, port status, and logs have been reset.");
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "half", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            // Reset rate counter on mode switch; restore port UP when switching back to vulnerable
+            state.host3RateCount = 0;
+            if (mode === "vulnerable") {
+                state.host3PortStatus = "UP";
+            }
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> Standard L2 Switch without Port Security or DHCP Snooping. Both L2 MAC spoofing and CHADDR spoofing drain the pool, and a Rogue DHCP on Fa0/3 can send offers.";
+                pill.className = "pill pill-red";
+                pill.textContent = "PORT SECURITY: OFF | DHCP SNOOPING: OFF";
+            } else if (mode === "half") {
+                desc.innerHTML = "<strong>Mode 2 (Partial Fix — Port Security Only):</strong> Max 2 MAC addresses on Fa0/3. Blocks L2 MAC spoofing (Step 2a), <strong>but</strong> CHADDR spoofing with a fixed L2 MAC (Step 2b) bypasses Port Security!";
+                pill.className = "pill pill-amber";
+                pill.textContent = "PORT SECURITY: ON (MAX 2) | SNOOPING: OFF";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (Secure):</strong> Port Security + DHCP Snooping (<code>verify mac-address</code>, <code>limit rate</code>, and only uplink <code>Gi0/1</code> is <code>trusted</code>). Blocks all starvation and Rogue DHCP attacks.";
+                pill.className = "pill pill-green";
+                pill.textContent = "PORT SEC + SNOOPING + VERIFY MAC: ACTIVE";
+            }
+
+            renderAll();
+            drawTopologyLines();
+        }
+
+        function toggleRogueDhcp() {
+            state.rogueActive = document.getElementById("toggle-rogue").checked;
+            document.getElementById("rogue-toggle-bar").classList.toggle("active-rogue", state.rogueActive);
+            renderTopologyBadges();
+            drawTopologyLines();
+            showToast(state.rogueActive
+                ? "Rogue DHCP server activated on port Fa0/3 (Gateway 10.66.6.1)."
+                : "Rogue DHCP server on Fa0/3 disabled.");
+        }
+
+        function switchTab(tab) {
+            ["wireshark", "switch", "config", "edu"].forEach(t => {
+                document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+                document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function setButtonsDisabled(disabled) {
+            state.isRunning = disabled;
+            ["btn-step1", "btn-step2a", "btn-step2b", "btn-step3"].forEach(id => {
+                document.getElementById(id).disabled = disabled;
+            });
+        }
+
+        function setAnimStatus(text, pillClass = "pill-cyan") {
+            const el = document.getElementById("anim-status-pill");
+            el.className = `pill ${pillClass}`;
+            el.textContent = text;
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2600);
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        function nowTime() {
+            return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        }
+
+        function randomFakeMac() {
+            const hex = () => Math.floor(Math.random() * 256).toString(16).padStart(2, "0").toUpperCase();
+            return `02:${hex()}:${hex()}:${hex()}:${hex()}:${hex()}`;
+        }
+
+        /* =========================================================
+           4. SVG TOPOLOGY & PACKET ANIMATION
+           ========================================================= */
+        function getNodeCenter(nodeId) {
+            const stage = document.getElementById("topology-stage");
+            const node = document.getElementById(nodeId);
+            const sRect = stage.getBoundingClientRect();
+            const nRect = node.getBoundingClientRect();
+            return {
+                x: (nRect.left - sRect.left) + nRect.width / 2,
+                y: (nRect.top - sRect.top) + nRect.height / 2
+            };
+        }
+
+        function drawTopologyLines() {
+            const svg = document.getElementById("topology-svg");
+            const stage = document.getElementById("topology-stage");
+            const sRect = stage.getBoundingClientRect();
+            svg.setAttribute("viewBox", `0 0 ${sRect.width} ${sRect.height}`);
+
+            const pServer  = getNodeCenter("node-server");
+            const pSwitch  = getNodeCenter("node-switch");
+            const pDocent  = getNodeCenter("node-docent");
+            const pStudent = getNodeCenter("node-student");
+            const pHost3   = getNodeCenter("node-host3");
+
+            const colServer  = state.mode === "safe" ? "#22c55e" : "#38bdf8";
+            const colDocent  = state.docentIp ? "#22c55e" : "#475569";
+            const colStudent = state.studentNet.status === "ok" ? "#22c55e"
+                             : state.studentNet.status === "rogue" ? "#ef4444"
+                             : state.studentNet.status === "apipa" ? "#f59e0b" : "#475569";
+            const colHost3   = state.host3PortStatus === "RESTRICT" ? "#f59e0b"
+                             : state.rogueActive ? "#ef4444" : "#64748b";
+
+            svg.innerHTML = `
+                <line x1="${pServer.x}" y1="${pServer.y}" x2="${pSwitch.x}" y2="${pSwitch.y}" stroke="${colServer}" stroke-width="3" stroke-linecap="round" />
+                <line x1="${pSwitch.x}" y1="${pSwitch.y}" x2="${pDocent.x}" y2="${pDocent.y}" stroke="${colDocent}" stroke-width="2.5" stroke-linecap="round" />
+                <line x1="${pSwitch.x}" y1="${pSwitch.y}" x2="${pStudent.x}" y2="${pStudent.y}" stroke="${colStudent}" stroke-width="2.5" stroke-linecap="round" />
+                <line x1="${pSwitch.x}" y1="${pSwitch.y}" x2="${pHost3.x}" y2="${pHost3.y}" stroke="${colHost3}" stroke-width="2.5" stroke-dasharray="${state.host3PortStatus === 'RESTRICT' ? '6 4' : ''}" stroke-linecap="round" />
+            `;
+        }
+
+        function animatePacket(fromId, toId, label, cssClass, duration = 360) {
+            return new Promise(resolve => {
+                const layer = document.getElementById("packet-layer");
+                const start = getNodeCenter(fromId);
+                const end = getNodeCenter(toId);
+
+                const el = document.createElement("div");
+                el.className = `packet-chip ${cssClass}`;
+                el.textContent = label;
+                el.style.left = start.x + "px";
+                el.style.top = start.y + "px";
+                layer.appendChild(el);
+
+                const t0 = performance.now();
+                function frame(now) {
+                    const p = Math.min(1, (now - t0) / duration);
+                    const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+                    el.style.left = (start.x + (end.x - start.x) * ease) + "px";
+                    el.style.top  = (start.y + (end.y - start.y) * ease) + "px";
+                    if (p < 1) {
+                        requestAnimationFrame(frame);
+                    } else {
+                        el.remove();
+                        resolve();
+                    }
+                }
+                requestAnimationFrame(frame);
+            });
+        }
+
+        /* =========================================================
+           5. DHCP SERVER & SWITCH LOGIC
+           ========================================================= */
+        function allocateIpFromPool(mac, hostLabel, type) {
+            // Check if MAC already has a lease
+            const existing = state.pool.find(e => e.mac === mac && e.status !== "free");
+            if (existing) return existing;
+
+            const freeSlot = state.pool.find(e => e.status === "free");
+            if (!freeSlot) return null;
+
+            freeSlot.status = type; // 'legit' | 'starve'
+            freeSlot.mac = mac;
+            freeSlot.host = hostLabel;
+            freeSlot.lease = "8h 00m";
+            return freeSlot;
+        }
+
+        function addSnoopingBinding(mac, ip, iface) {
+            if (state.mode !== "safe") return;
+            const exists = state.snoopingBindings.some(b => b.ip === ip && b.mac === mac);
+            if (!exists) {
+                state.snoopingBindings.unshift({
+                    mac, ip, lease: "28800s", vlan: "10", iface
+                });
+            }
+        }
+
+        function addPacket(pkt) {
+            state.pktSeq++;
+            pkt.seq = state.pktSeq;
+            pkt.time = nowTime();
+            state.packets.unshift(pkt);
+            if (state.packets.length > 60) state.packets.pop();
+            state.selectedPktIdx = 0;
+            renderPacketTable();
+        }
+
+        /* =========================================================
+           6. STEP 1: NORMAL DHCP DORA (INSTRUCTOR PC)
+           ========================================================= */
+        async function runNormalDora(target = "docent") {
+            if (state.isRunning) return;
+            setButtonsDisabled(true);
+
+            const isDocent = target === "docent";
+            const nodeId = isDocent ? "node-docent" : "node-student";
+            const port = isDocent ? "Fa0/1" : "Fa0/2";
+            const mac = isDocent ? NET.docentMac : NET.studentMac;
+            const hostName = isDocent ? "Instructor PC" : "Student Laptop";
+
+            setAnimStatus(`DORA started for ${hostName}...`, "pill-cyan");
+
+            // 1. DISCOVER
+            await animatePacket(nodeId, "node-switch", "DISCOVER", "pkt-info", 380);
+            await animatePacket("node-switch", "node-server", "DISCOVER", "pkt-info", 380);
+            addPacket({
+                port, type: "DHCP DISCOVER", srcMac: mac, chaddr: mac, verdict: "ALLOWED",
+                detail: `Layer 2 (Ethernet): Src MAC=${mac} -> Dst MAC=FF:FF:FF:FF:FF:FF (Broadcast)\nLayer 3 (IP/UDP):   0.0.0.0:68 -> 255.255.255.255:67\nLayer 7 (DHCP):     Message Type=DISCOVER | CHADDR=${mac}\nSwitch Verdict:     ALLOWED (${state.mode === 'safe' ? 'L2 Src MAC == CHADDR verified by DHCP Snooping' : 'Standard L2 forwarding'}).`
+            });
+
+            const slot = allocateIpFromPool(mac, hostName, "legit");
+            if (!slot) {
+                setAnimStatus("DHCP Pool is exhausted!", "pill-red");
+                setButtonsDisabled(false);
+                return;
+            }
+
+            // 2. OFFER
+            await animatePacket("node-server", "node-switch", `OFFER ${slot.ip}`, "pkt-legit", 380);
+            await animatePacket("node-switch", nodeId, `OFFER ${slot.ip}`, "pkt-legit", 380);
+            addPacket({
+                port: "Gi0/1", type: "DHCP OFFER", srcMac: NET.serverMac, chaddr: mac, verdict: "ALLOWED",
+                detail: `Layer 2 (Ethernet): Src MAC=${NET.serverMac} -> Dst MAC=${mac}\nLayer 3 (IP/UDP):   192.168.10.1:67 -> 255.255.255.255:68\nLayer 7 (DHCP):     Message Type=OFFER | Offered IP=${slot.ip} | Router=192.168.10.1 | DNS=192.168.10.1\nSwitch Verdict:     ALLOWED (${state.mode === 'safe' ? 'Received on TRUSTED port Gi0/1' : 'Forwarded without snooping'}).`
+            });
+
+            // 3. REQUEST
+            await animatePacket(nodeId, "node-switch", "REQUEST", "pkt-info", 350);
+            await animatePacket("node-switch", "node-server", "REQUEST", "pkt-info", 350);
+
+            // 4. ACK
+            await animatePacket("node-server", "node-switch", "ACK ✓", "pkt-legit", 350);
+            await animatePacket("node-switch", nodeId, "ACK ✓", "pkt-legit", 350);
+            addPacket({
+                port: "Gi0/1", type: "DHCP ACK", srcMac: NET.serverMac, chaddr: mac, verdict: "ALLOWED",
+                detail: `Layer 2 (Ethernet): Src MAC=${NET.serverMac} -> Dst MAC=${mac}\nLayer 3 (IP/UDP):   192.168.10.1:67 -> ${slot.ip}:68\nLayer 7 (DHCP):     Message Type=ACK | Assigned IP=${slot.ip} | Lease=8h 00m | Gateway=192.168.10.1\nSwitch Verdict:     ALLOWED${state.mode === 'safe' ? ' — Recorded in DHCP Snooping Binding Table (' + port + ')' : ''}.`
+            });
+
+            if (isDocent) {
+                state.docentIp = slot.ip;
+            } else {
+                state.studentNet = { status: "ok", ip: slot.ip, mask: "255.255.255.0", gw: "192.168.10.1", dns: "192.168.10.1" };
+            }
+            addSnoopingBinding(mac, slot.ip, port);
+
+            setAnimStatus(`${hostName} received ${slot.ip}`, "pill-green");
+            renderAll();
+            drawTopologyLines();
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           7. STEP 2a & 2b: DHCP STARVATION (L2 MAC vs. CHADDR)
+           ========================================================= */
+        async function runStarvation(attackType) {
+            if (state.isRunning) return;
+            setButtonsDisabled(true);
+
+            const isL2Spoof = attackType === "l2mac";
+            const waves = 8;
+            let granted = 0;
+            let dropped = 0;
+
+            setAnimStatus(isL2Spoof ? "L2 MAC Spoofing wave (8x)..." : "CHADDR Spoofing wave (8x)...", "pill-red");
+
+            for (let i = 1; i <= waves; i++) {
+                const fakeChaddr = randomFakeMac();
+                const srcMac = isL2Spoof ? fakeChaddr : NET.host3Mac;
+                state.host3RateCount++;
+
+                // Animation Host -> Switch
+                await animatePacket("node-host3", "node-switch", `DISC #${i}`, "pkt-starve", 190);
+
+                // Evaluation on the Layer 2 Switch
+                let dropReason = null;
+
+                // 1. Port Security check (Mode 2 and 3)
+                if (state.mode === "half" || state.mode === "safe") {
+                    if (!state.host3LearnedMacs.has(srcMac)) {
+                        if (state.host3LearnedMacs.size >= 2) {
+                            state.host3PortStatus = "RESTRICT";
+                            dropReason = "Port Security Violation on Fa0/3 (Max 2 MAC addresses exceeded → violation restrict)";
+                        } else {
+                            state.host3LearnedMacs.add(srcMac);
+                        }
+                    }
+                }
+
+                // 2. DHCP Snooping Verify MAC & Rate Limit (Mode 3)
+                if (!dropReason && state.mode === "safe") {
+                    if (srcMac !== fakeChaddr) {
+                        dropReason = "CHADDR != L2 Source MAC → DROPPED by ip dhcp snooping verify mac-address";
+                    } else if (state.host3RateCount > 5) {
+                        dropReason = "DHCP Rate Limit exceeded (> 5 pps on Fa0/3) → DROPPED by ip dhcp snooping limit rate";
+                    }
+                }
+
+                if (dropReason) {
+                    dropped++;
+                    await animatePacket("node-switch", "node-switch", "DROPPED!", "pkt-drop", 170);
+                    addPacket({
+                        port: "Fa0/3", type: "DHCP DISCOVER", srcMac, chaddr: fakeChaddr, verdict: "DROPPED",
+                        detail: `Layer 2 (Ethernet): Src MAC=${srcMac} -> Dst MAC=FF:FF:FF:FF:FF:FF\nLayer 3 (IP/UDP):   0.0.0.0:68 -> 255.255.255.255:67\nLayer 7 (DHCP):     Message Type=DISCOVER | CHADDR=${fakeChaddr}\nSwitch Verdict:     DROPPED — ${dropReason}`
+                    });
+                    renderAll();
+                    drawTopologyLines();
+                    continue;
+                }
+
+                // Forwarded to DHCP server!
+                await animatePacket("node-switch", "node-server", `DISC #${i}`, "pkt-starve", 190);
+                const slot = allocateIpFromPool(fakeChaddr, "Starvation", "starve");
+
+                if (slot) {
+                    granted++;
+                    addPacket({
+                        port: "Fa0/3", type: "DHCP DISCOVER+ACK", srcMac, chaddr: fakeChaddr, verdict: "ALLOWED",
+                        detail: `Layer 2 (Ethernet): Src MAC=${srcMac} -> Dst MAC=FF:FF:FF:FF:FF:FF\nLayer 3 (IP/UDP):   0.0.0.0:68 -> 255.255.255.255:67\nLayer 7 (DHCP):     CHADDR=${fakeChaddr} -> Assigned IP=${slot.ip}\nSwitch Verdict:     ALLOWED${state.mode === 'half' && !isL2Spoof ? ' (BYPASS! Fixed L2 MAC passed Port Security; server checked CHADDR!)' : ' (No DHCP Snooping active)'}`
+                    });
+                    await animatePacket("node-server", "node-host3", `ACK ${slot.ip}`, "pkt-starve", 170);
+                } else {
+                    addPacket({
+                        port: "Fa0/3", type: "DHCP DISCOVER", srcMac, chaddr: fakeChaddr, verdict: "POOL FULL",
+                        detail: `Layer 2 (Ethernet): Src MAC=${srcMac}\nLayer 7 (DHCP):     CHADDR=${fakeChaddr}\nServer Verdict:     NO IP AVAILABLE — DHCP pool (192.168.10.100–.115) is 100% exhausted!`
+                    });
+                }
+                renderAll();
+                drawTopologyLines();
+            }
+
+            if (dropped > 0 && granted === 0) {
+                setAnimStatus(`All ${dropped} requests dropped!`, "pill-green");
+                showToast(state.mode === "safe"
+                    ? "🛡️ DHCP Snooping + Port Security blocked the entire attack wave!"
+                    : "🛡️ Port Security blocked L2 MAC spoofing on Fa0/3! Now test Step 2b (CHADDR bypass).");
+            } else if (granted > 0) {
+                setAnimStatus(`${granted} IPs claimed from pool!`, "pill-red");
+                if (state.mode === "half" && !isL2Spoof) {
+                    showToast("⚠️ Port Security bypassed via CHADDR spoofing! Pool is still filling up.");
+                }
+            } else {
+                setAnimStatus("DHCP Pool is 100% exhausted!", "pill-red");
+                showToast("⚠️ The DHCP pool is 100% full. Now test Step 3 (Student Laptop)!");
+            }
+
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           8. STEP 3: NEW CLIENT (STUDENT LAPTOP REQUESTS IP)
+           ========================================================= */
+        async function runStudentRequest() {
+            if (state.isRunning) return;
+
+            const hasFreeIp = state.pool.some(e => e.status === "free");
+
+            // If legitimate pool still has space -> normal DORA
+            if (hasFreeIp) {
+                await runNormalDora("student");
+                return;
+            }
+
+            // Legitimate pool is 100% exhausted!
+            setButtonsDisabled(true);
+            setAnimStatus("Student Laptop sending DHCP DISCOVER...", "pill-amber");
+
+            await animatePacket("node-student", "node-switch", "DISCOVER", "pkt-info", 420);
+            await Promise.all([
+                animatePacket("node-switch", "node-server", "DISCOVER", "pkt-info", 420),
+                state.rogueActive ? animatePacket("node-switch", "node-host3", "DISCOVER", "pkt-info", 420) : Promise.resolve()
+            ]);
+
+            addPacket({
+                port: "Fa0/2", type: "DHCP DISCOVER", srcMac: NET.studentMac, chaddr: NET.studentMac, verdict: "ALLOWED",
+                detail: `Layer 2 (Ethernet): Src MAC=${NET.studentMac} -> Dst MAC=FF:FF:FF:FF:FF:FF\nLayer 3 (IP/UDP):   0.0.0.0:68 -> 255.255.255.255:67\nLayer 7 (DHCP):     Student Laptop requests an IP. Legitimate DHCP server has 0 free addresses!`
+            });
+
+            if (state.rogueActive) {
+                // Rogue DHCP attempts to send an OFFER from Fa0/3
+                await animatePacket("node-host3", "node-switch", "ROGUE OFFER", "pkt-starve", 420);
+
+                if (state.mode === "safe") {
+                    await animatePacket("node-switch", "node-switch", "DROPPED (UNTRUSTED)", "pkt-drop", 450);
+                    addPacket({
+                        port: "Fa0/3", type: "DHCP OFFER (ROGUE)", srcMac: NET.host3Mac, chaddr: NET.studentMac, verdict: "DROPPED",
+                        detail: `Layer 2 (Ethernet): Src MAC=${NET.host3Mac} (Port Fa0/3 — UNTRUSTED)\nLayer 7 (DHCP):     Offered IP=10.66.6.50 | Router=10.66.6.1 | DNS=10.66.6.53\nSwitch Verdict:     DROPPED — DHCP Snooping rejects DHCP OFFER/ACK on untrusted port Fa0/3!`
+                    });
+                    // Fallback to APIPA because pool was exhausted (in practice Mode 3 prevents exhaustion)
+                    state.studentNet = { status: "apipa", ip: "169.254.42.19", mask: "255.255.0.0", gw: "None", dns: "None" };
+                    setAnimStatus("Rogue OFFER dropped by Snooping!", "pill-green");
+                    showToast("🛡️ DHCP Snooping dropped the Rogue OFFER on untrusted port Fa0/3!");
+                } else {
+                    await animatePacket("node-switch", "node-student", "ROGUE OFFER", "pkt-starve", 420);
+                    addPacket({
+                        port: "Fa0/3", type: "DHCP OFFER (ROGUE)", srcMac: NET.host3Mac, chaddr: NET.studentMac, verdict: "ALLOWED",
+                        detail: `Layer 2 (Ethernet): Src MAC=${NET.host3Mac} (Port Fa0/3)\nLayer 3 (IP/UDP):   10.66.6.1:67 -> 255.255.255.255:68\nLayer 7 (DHCP):     Offered IP=10.66.6.50 | Gateway=10.66.6.1 | DNS=10.66.6.53\nSwitch Verdict:     ALLOWED (No DHCP Snooping!) — Student Laptop is now redirected via the Rogue Gateway!`
+                    });
+                    state.studentNet = { status: "rogue", ip: "10.66.6.50", mask: "255.255.255.0", gw: NET.rogueGw, dns: NET.rogueDns };
+                    setAnimStatus("Student Laptop hijacked by Rogue DHCP!", "pill-red");
+                    showToast("🚨 Rogue DHCP succeeded! Student Laptop now uses Gateway 10.66.6.1 and DNS 10.66.6.53.");
+                }
+            } else {
+                // No Rogue DHCP -> Timeout -> APIPA (DoS)
+                state.studentNet = { status: "apipa", ip: "169.254.42.19", mask: "255.255.0.0", gw: "None (Timeout)", dns: "None" };
+                addPacket({
+                    port: "Fa0/2", type: "DHCP TIMEOUT", srcMac: NET.studentMac, chaddr: NET.studentMac, verdict: "APIPA (DoS)",
+                    detail: `Legitimate DHCP server did not respond (pool 100% exhausted).\nClient Action: Student Laptop falls back to APIPA (169.254.42.19/16) — No internet or network access (Denial of Service).`
+                });
+                setAnimStatus("Timeout → APIPA 169.254.42.19 (DoS)", "pill-amber");
+                showToast("⚠️ Denial of Service! Pool is exhausted; Student Laptop fell back to an APIPA address (169.254.42.19).");
+            }
+
+            renderAll();
+            drawTopologyLines();
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           9. RENDERING ALL PANELS
+           ========================================================= */
+        function renderAll() {
+            renderTopologyBadges();
+            renderPool();
+            renderStudentCard();
+            renderPacketTable();
+            renderSwitchTables();
+        }
+
+        function renderTopologyBadges() {
+            // Switch badges
+            const ps = document.getElementById("sw-badge-ps");
+            const sn = document.getElementById("sw-badge-snoop");
+            const vm = document.getElementById("sw-badge-vmac");
+            const gi = document.getElementById("badge-gi01-trust");
+
+            ps.textContent = state.mode === "vulnerable" ? "Port Sec: OFF" : "Port Sec: ON";
+            ps.className = "mini-badge " + (state.mode === "vulnerable" ? "" : "mb-green");
+
+            sn.textContent = state.mode === "safe" ? "Snooping: ON" : "Snooping: OFF";
+            sn.className = "mini-badge " + (state.mode === "safe" ? "mb-green" : "");
+
+            vm.textContent = state.mode === "safe" ? "Verify MAC: ON" : "Verify MAC: OFF";
+            vm.className = "mini-badge " + (state.mode === "safe" ? "mb-green" : "");
+
+            gi.textContent = state.mode === "safe" ? "TRUSTED" : "Default";
+            gi.className = "mini-badge " + (state.mode === "safe" ? "mb-green" : "");
+
+            // Instructor PC
+            const dBadge = document.getElementById("badge-docent-ip");
+            dBadge.textContent = state.docentIp ? state.docentIp : "No IP";
+            dBadge.className = "mini-badge " + (state.docentIp ? "mb-green" : "");
+            document.getElementById("node-docent").classList.toggle("state-ok", Boolean(state.docentIp));
+
+            // Student Laptop
+            const sBadge = document.getElementById("badge-student-ip");
+            const sNode = document.getElementById("node-student");
+            sNode.classList.remove("state-ok", "state-amber", "state-danger");
+            if (state.studentNet.status === "ok") {
+                sBadge.textContent = state.studentNet.ip;
+                sBadge.className = "mini-badge mb-green";
+                sNode.classList.add("state-ok");
+            } else if (state.studentNet.status === "apipa") {
+                sBadge.textContent = "APIPA 169.254.42.19";
+                sBadge.className = "mini-badge mb-amber";
+                sNode.classList.add("state-amber");
+            } else if (state.studentNet.status === "rogue") {
+                sBadge.textContent = "ROGUE 10.66.6.50";
+                sBadge.className = "mini-badge mb-red";
+                sNode.classList.add("state-danger");
+            } else {
+                sBadge.textContent = "No IP";
+                sBadge.className = "mini-badge";
+            }
+
+            // Host 3
+            const h3Port = document.getElementById("badge-host3-port");
+            const h3Rogue = document.getElementById("badge-host3-rogue");
+            h3Port.textContent = state.host3PortStatus === "RESTRICT" ? "BLOCKED (Restrict)" : "Port: UP";
+            h3Port.className = "mini-badge " + (state.host3PortStatus === "RESTRICT" ? "mb-amber" : "mb-green");
+            h3Rogue.style.display = state.rogueActive ? "inline-block" : "none";
+        }
+
+        function renderPool() {
+            const used = state.pool.filter(e => e.status !== "free").length;
+            const pct = Math.round((used / NET.poolSize) * 100);
+
+            const pill = document.getElementById("pool-count-pill");
+            const fill = document.getElementById("pool-meter-fill");
+            const label = document.getElementById("pool-meter-label");
+
+            pill.textContent = `${used} / ${NET.poolSize} in use (${pct}%)`;
+            fill.style.width = `${pct}%`;
+
+            if (pct === 100) {
+                pill.className = "pill pill-red";
+                fill.style.background = "#ef4444";
+                label.style.color = "#fca5a5";
+                label.textContent = "100% — POOL EXHAUSTED!";
+            } else if (pct >= 65) {
+                pill.className = "pill pill-amber";
+                fill.style.background = "linear-gradient(90deg, #f59e0b, #ef4444)";
+                label.style.color = "#fcd34d";
+                label.textContent = `${pct}% — Nearly full (Alert >80%)`;
+            } else {
+                pill.className = "pill pill-green";
+                fill.style.background = "#22c55e";
+                label.style.color = "#86efac";
+                label.textContent = `${pct}% — Sufficient space`;
+            }
+
+            document.getElementById("pool-grid").innerHTML = state.pool.map(e => {
+                const tagCls = e.status === "legit" ? "tag-legit" : e.status === "starve" ? "tag-starve" : "tag-free";
+                const tagTxt = e.status === "legit" ? "LEGIT" : e.status === "starve" ? "STARVATION" : "FREE";
+                return `
+                    <div class="ip-tile ${e.status}">
+                        <div class="ip-top">
+                            <span class="ip-addr">.${e.ip.split(".")[3]}</span>
+                            <span class="ip-tag ${tagCls}">${tagTxt}</span>
+                        </div>
+                        <div class="ip-mac" title="${esc(e.mac)}">${esc(e.mac)}</div>
+                        <div class="ip-lease">${e.status === "free" ? "192.168.10." + e.ip.split(".")[3] : "Lease: " + e.lease}</div>
+                    </div>`;
+            }).join("");
+        }
+
+        function renderStudentCard() {
+            const card = document.getElementById("student-status-card");
+            const pill = document.getElementById("student-conn-pill");
+            const s = state.studentNet;
+
+            card.className = "student-card " + (s.status === "ok" ? "st-ok" : s.status === "apipa" ? "st-apipa" : s.status === "rogue" ? "st-rogue" : "");
+            if (s.status === "ok") {
+                pill.className = "pill pill-green"; pill.textContent = "Securely connected";
+            } else if (s.status === "apipa") {
+                pill.className = "pill pill-amber"; pill.textContent = "No network access (APIPA / DoS)";
+            } else if (s.status === "rogue") {
+                pill.className = "pill pill-red"; pill.textContent = "Redirected via Rogue DHCP (MitM!)";
+            } else {
+                pill.className = "pill pill-cyan"; pill.textContent = "Waiting for IP request";
+            }
+
+            document.getElementById("st-ip").textContent = s.ip;
+            document.getElementById("st-mask").textContent = s.mask;
+            document.getElementById("st-gw").textContent = s.gw;
+            document.getElementById("st-dns").textContent = s.dns;
+        }
+
+        function renderPacketTable() {
+            const body = document.getElementById("pkt-table-body");
+            const detail = document.getElementById("pkt-detail-pane");
+            document.getElementById("pkt-count-label").textContent = `${state.packets.length} frame${state.packets.length === 1 ? '' : 's'}`;
+
+            if (state.packets.length === 0) {
+                body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:18px;">No DHCP frames captured yet. Start with Step 1 or Step 2.</td></tr>`;
+                detail.textContent = "Select a frame in the table on the left to inspect full Ethernet, IP/UDP, and DHCP fields (including CHADDR comparison and switch verdict).";
+                return;
+            }
+
+            body.innerHTML = state.packets.map((p, idx) => {
+                const badgeCls = p.verdict === "ALLOWED" ? "mb-green" : p.verdict === "DROPPED" ? "mb-amber" : "mb-red";
+                return `
+                    <tr class="pkt-row ${idx === state.selectedPktIdx ? 'selected' : ''}" onclick="selectPacket(${idx})">
+                        <td>${p.seq}</td>
+                        <td>${p.time}</td>
+                        <td>${esc(p.port)}</td>
+                        <td><strong>${esc(p.type)}</strong></td>
+                        <td>${esc(p.srcMac)}</td>
+                        <td>${esc(p.chaddr)}</td>
+                        <td><span class="mini-badge ${badgeCls}">${esc(p.verdict)}</span></td>
+                    </tr>`;
+            }).join("");
+
+            const sel = state.packets[state.selectedPktIdx ?? 0];
+            if (sel) detail.textContent = sel.detail;
+        }
+
+        function selectPacket(idx) {
+            state.selectedPktIdx = idx;
+            renderPacketTable();
+        }
+
+        function renderSwitchTables() {
+            const isSafe = state.mode === "safe";
+            const psOn = state.mode !== "vulnerable";
+
+            const ports = [
+                { iface: "Gi0/1 (DHCP Server)",   trust: isSafe ? "Trusted" : "N/A",   maxMac: "No limit",              curMac: "1",                                rate: "No limit",                                  status: "UP" },
+                { iface: "Fa0/1 (Instructor PC)", trust: isSafe ? "Untrusted" : "N/A", maxMac: psOn ? "2" : "Unlimited", curMac: "1",                                rate: isSafe ? "0 / 5 pps" : "Off",                status: "UP" },
+                { iface: "Fa0/2 (Student)",       trust: isSafe ? "Untrusted" : "N/A", maxMac: psOn ? "2" : "Unlimited", curMac: "1",                                rate: isSafe ? "0 / 5 pps" : "Off",                status: "UP" },
+                { iface: "Fa0/3 (Test Host)",     trust: isSafe ? "Untrusted" : "N/A", maxMac: psOn ? "2" : "Unlimited", curMac: String(state.host3LearnedMacs.size), rate: isSafe ? `${state.host3RateCount} / 5 pps` : "Off", status: state.host3PortStatus }
+            ];
+
+            document.getElementById("switch-ports-body").innerHTML = ports.map(p => `
+                <tr>
+                    <td>${p.iface}</td>
+                    <td><span class="mini-badge ${p.trust === 'Trusted' ? 'mb-green' : p.trust === 'Untrusted' ? 'mb-amber' : ''}">${p.trust}</span></td>
+                    <td>${p.maxMac}</td>
+                    <td>${p.curMac}</td>
+                    <td>${p.rate}</td>
+                    <td><span class="mini-badge ${p.status === 'UP' ? 'mb-green' : 'mb-red'}">${p.status}</span></td>
+                </tr>
+            `).join("");
+
+            const sBody = document.getElementById("snooping-binding-body");
+            if (state.snoopingBindings.length === 0) {
+                sBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:16px;">${isSafe ? 'No legitimate leases recorded yet (run Step 1).' : 'DHCP Snooping is OFF (activate Mode 3).'}</td></tr>`;
+            } else {
+                sBody.innerHTML = state.snoopingBindings.map(b => `
+                    <tr>
+                        <td>${esc(b.mac)}</td>
+                        <td style="color:#86efac;font-weight:700;">${esc(b.ip)}</td>
+                        <td>${b.lease}</td>
+                        <td>${b.vlan}</td>
+                        <td>${b.iface}</td>
+                    </tr>
+                `).join("");
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

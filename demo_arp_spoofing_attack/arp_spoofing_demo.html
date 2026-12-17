@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARP Spoofing &amp; Defense-in-Depth Lab — Interactive Security Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (100% OFFLINE, NO CDNS)
+           ========================================================= */
+        :root {
+            --bg-app: #0b1120;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --blue: #38bdf8;
+            --blue-bg: rgba(56, 189, 248, 0.14);
+            --blue-border: rgba(56, 189, 248, 0.45);
+            --green: #10b981;
+            --green-bg: rgba(16, 185, 129, 0.14);
+            --green-border: rgba(16, 185, 129, 0.48);
+            --red: #ef4444;
+            --red-bg: rgba(239, 68, 68, 0.14);
+            --red-border: rgba(239, 68, 68, 0.5);
+            --amber: #f59e0b;
+            --amber-bg: rgba(245, 158, 11, 0.15);
+            --amber-border: rgba(245, 158, 11, 0.5);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           SANDBOX BANNER & HEADER
+           ========================================================= */
+        .sandbox-strip {
+            background: rgba(56, 189, 248, 0.1);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+            padding: 6px 20px;
+            text-align: center;
+            font-size: 0.76rem;
+            color: #bae6fd;
+            font-weight: 600;
+        }
+
+        .topbar {
+            background: #0f172a;
+            border-bottom: 1px solid var(--border);
+            padding: 13px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .topbar-inner {
+            max-width: 1520px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.22));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--blue);
+            flex-shrink: 0;
+        }
+
+        .brand h1 { font-size: 1.12rem; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+        .brand p { font-size: 0.77rem; color: var(--text-muted); }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: var(--radius-sm);
+            padding: 7px 11px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+        .btn-mode-vuln.active { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.4); }
+        .btn-mode-tls.active { background: #d97706; color: #fff; box-shadow: 0 2px 10px rgba(217, 119, 6, 0.4); }
+        .btn-mode-safe.active { background: #059669; color: #fff; box-shadow: 0 2px 10px rgba(5, 150, 105, 0.4); }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-reset:hover { background: #29384e; border-color: #475569; }
+
+        .mode-banner {
+            background: #131d31;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.81rem;
+        }
+
+        .mode-banner-inner {
+            max-width: 1520px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+        .pill-red { background: var(--red-bg); color: #fca5a5; border: 1px solid var(--red-border); }
+        .pill-amber { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-border); }
+        .pill-green { background: var(--green-bg); color: #6ee7b7; border: 1px solid var(--green-border); }
+        .pill-blue { background: var(--blue-bg); color: #bae6fd; border: 1px solid var(--blue-border); }
+
+        /* =========================================================
+           MAIN CONTAINER
+           ========================================================= */
+        .container {
+            max-width: 1520px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .top-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+        @media (max-width: 1120px) {
+            .top-grid { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+        }
+
+        .panel-header {
+            padding: 11px 16px;
+            background: rgba(30, 41, 59, 0.72);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .panel-title { font-size: 0.92rem; font-weight: 800; color: #fff; }
+        .panel-body { padding: 15px; display: flex; flex-direction: column; gap: 13px; flex: 1; }
+
+        /* =========================================================
+           2. INTERACTIVE NETWORK TOPOLOGY (SVG + NODES)
+           ========================================================= */
+        .topology-stage {
+            position: relative;
+            background: radial-gradient(circle at 50% 45%, #162238 0%, #0b1120 75%);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 22px 16px;
+            min-height: 360px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: auto auto;
+            gap: 34px 18px;
+            align-items: center;
+            justify-items: center;
+            overflow: hidden;
+        }
+
+        @media (max-width: 680px) {
+            .topology-stage {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto auto;
+                gap: 24px 12px;
+                padding: 16px 10px;
+            }
+        }
+
+        #topology-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #packet-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .net-node {
+            position: relative;
+            z-index: 5;
+            width: 100%;
+            max-width: 215px;
+            background: #131e33;
+            border: 1.5px solid var(--border);
+            border-radius: 11px;
+            padding: 11px 12px;
+            text-align: center;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            transition: border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .net-node.node-client { grid-column: 1; grid-row: 1; border-color: rgba(56, 189, 248, 0.5); }
+        .net-node.node-switch { grid-column: 2; grid-row: 1; border-color: rgba(148, 163, 184, 0.55); background: #18253d; }
+        .net-node.node-gateway { grid-column: 3; grid-row: 1; border-color: rgba(16, 185, 129, 0.5); }
+        .net-node.node-mitm { grid-column: 2; grid-row: 2; border-color: rgba(239, 68, 68, 0.45); }
+
+        @media (max-width: 680px) {
+            .net-node.node-client { grid-column: 1; grid-row: 1; }
+            .net-node.node-gateway { grid-column: 2; grid-row: 1; }
+            .net-node.node-switch { grid-column: 1 / span 2; grid-row: 2; max-width: 230px; }
+            .net-node.node-mitm { grid-column: 1 / span 2; grid-row: 3; max-width: 230px; }
+        }
+
+        .net-node.poisoned {
+            border-color: var(--red);
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28), 0 6px 20px rgba(239, 68, 68, 0.25);
+        }
+
+        .net-node.safe-active {
+            border-color: var(--green);
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+        }
+
+        .node-icon {
+            font-size: 1.45rem;
+            line-height: 1.1;
+            margin-bottom: 4px;
+        }
+        .node-name { font-size: 0.82rem; font-weight: 800; color: #fff; }
+        .node-meta {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 3px;
+            line-height: 1.4;
+        }
+        .node-port {
+            display: inline-block;
+            margin-top: 5px;
+            font-family: var(--font-mono);
+            font-size: 0.66rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: #cbd5e1;
+        }
+
+        .route-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+        }
+
+        .legend-items { display: flex; flex-wrap: wrap; gap: 12px; }
+        .legend-dot {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .dot-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+        /* Animated packet icon */
+        .packet-chip {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+            border: 1.5px solid #fff;
+            z-index: 15;
+            pointer-events: none;
+        }
+        .pkt-arp { background: #0284c7; color: #fff; border-color: #7dd3fc; }
+        .pkt-spoof { background: #dc2626; color: #fff; border-color: #fca5a5; }
+        .pkt-http { background: #ef4444; color: #fff; border-color: #fecaca; }
+        .pkt-tls { background: #d97706; color: #fff; border-color: #fde68a; }
+        .pkt-safe { background: #059669; color: #fff; border-color: #6ee7b7; }
+        .pkt-drop { background: #991b1b; color: #fecaca; border-color: #ef4444; }
+
+        /* =========================================================
+           3. CONTROL PANEL (STEPS 1, 2, 3)
+           ========================================================= */
+        .step-box {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .step-title { font-size: 0.83rem; font-weight: 800; color: #fff; }
+        .step-desc { font-size: 0.76rem; color: var(--text-muted); }
+
+        .btn-step {
+            width: 100%;
+            padding: 9px 13px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+            color: #fff;
+        }
+        .btn-step:hover:not(:disabled) { filter: brightness(1.08); }
+        .btn-step:active:not(:disabled) { transform: scale(0.99); }
+        .btn-step:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .btn-blue { background: linear-gradient(135deg, #0284c7, #2563eb); }
+        .btn-red { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+        .btn-green { background: linear-gradient(135deg, #059669, #0284c7); }
+
+        .preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
+        .preset-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 5px 9px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .preset-btn:hover { border-color: var(--blue); color: #fff; }
+        .preset-btn.active { background: var(--blue-bg); border-color: var(--blue); color: #fff; }
+
+        .text-input {
+            width: 100%;
+            background: var(--bg-app);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 11px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.79rem;
+            outline: none;
+        }
+        .text-input:focus { border-color: var(--blue); }
+
+        /* =========================================================
+           4. SECTION A: LIVE ARP TABLES & SWITCH BINDING TABLE
+           ========================================================= */
+        .tables-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+        }
+        @media (max-width: 1024px) {
+            .tables-grid { grid-template-columns: 1fr; }
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.76rem;
+        }
+        .data-table th, .data-table td {
+            text-align: left;
+            padding: 7px 9px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            word-break: break-word;
+        }
+        .data-table th {
+            font-family: var(--font-sans);
+            font-size: 0.69rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            background: rgba(15, 23, 42, 0.75);
+        }
+
+        .row-poisoned {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fecaca;
+            animation: pulseRowRed 1.4s ease-in-out 2;
+        }
+        .row-highlight-ok {
+            background: rgba(16, 185, 129, 0.22);
+            transition: background 0.4s ease;
+        }
+        .row-highlight-drop {
+            background: rgba(239, 68, 68, 0.26);
+            transition: background 0.4s ease;
+        }
+
+        @keyframes pulseRowRed {
+            0%, 100% { background: rgba(239, 68, 68, 0.14); }
+            50% { background: rgba(239, 68, 68, 0.34); }
+        }
+
+        .status-tag {
+            display: inline-block;
+            font-family: var(--font-sans);
+            font-size: 0.66rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            text-transform: uppercase;
+        }
+        .st-ok { background: var(--green-bg); color: #6ee7b7; border: 1px solid var(--green-border); }
+        .st-bad { background: #dc2626; color: #fff; }
+        .st-warn { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-border); }
+        .st-blue { background: var(--blue-bg); color: #bae6fd; border: 1px solid var(--blue-border); }
+
+        /* =========================================================
+           5. SECTION B: UNDER-THE-HOOD TABS
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 12px;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 11px 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { color: #fff; }
+        .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+        .tab-content { display: none; padding: 16px; }
+        .tab-content.active { display: block; }
+
+        /* Tab 1: Wireshark + MitM Monitor */
+        .inspector-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr);
+            gap: 16px;
+        }
+        @media (max-width: 1080px) {
+            .inspector-grid { grid-template-columns: 1fr; }
+        }
+
+        .log-scroll {
+            max-height: 310px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--bg-input);
+        }
+
+        .mitm-screen {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 13px;
+            min-height: 260px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .mitm-capture-box {
+            border-radius: 8px;
+            padding: 11px 12px;
+            font-family: var(--font-mono);
+            font-size: 0.77rem;
+            word-break: break-all;
+            white-space: pre-wrap;
+        }
+        .mitm-plain { background: rgba(239, 68, 68, 0.16); border: 1px solid var(--red-border); color: #fecaca; }
+        .mitm-tls { background: rgba(16, 185, 129, 0.12); border: 1px solid var(--green-border); color: #a7f3d0; }
+
+        /* Tab 2: Code & Config Side-by-Side */
+        .compare-section { margin-bottom: 18px; }
+        .compare-section:last-child { margin-bottom: 0; }
+        .compare-title { font-size: 0.88rem; font-weight: 800; color: #fff; margin-bottom: 8px; }
+        .compare-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .code-card.bad { border-color: var(--red-border); }
+        .code-card.good { border-color: var(--green-border); }
+
+        .code-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .code-pre {
+            padding: 11px 13px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+        }
+
+        /* Tab 3: Educational explanation */
+        .edu-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+        }
+        @media (max-width: 960px) { .edu-grid { grid-template-columns: 1fr; } }
+
+        .edu-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+        }
+        .edu-card h3 { font-size: 0.88rem; font-weight: 800; color: #fff; margin-bottom: 6px; }
+        .edu-card p { font-size: 0.8rem; color: var(--text-muted); line-height: 1.6; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid var(--blue);
+            padding: 9px 15px;
+            border-radius: 9px;
+            font-size: 0.81rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- SANDBOX BANNER -->
+    <div class="sandbox-strip">
+        🛡️ 100% Simulated, isolated lab sandbox — All IP addresses (192.168.1.0/24), MAC addresses, and packets are completely fictional and run offline in your browser.
+    </div>
+
+    <!-- 1. TOP BAR WITH 3 SECURITY MODES -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                        <line x1="8" y1="21" x2="16" y2="21"></line>
+                        <line x1="12" y1="17" x2="12" y2="21"></line>
+                    </svg>
+                </div>
+                <div>
+                    <h1>ARP Spoofing &amp; Defense-in-Depth Lab</h1>
+                    <p>Interactive demonstration of ARP Cache Poisoning, Dynamic ARP Inspection (DAI) &amp; TLS 1.3</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable: L2 Switch + HTTP
+                    </button>
+                    <button id="btn-mode-tls" class="btn btn-mode-tls" onclick="setMode('tls')">
+                        2. Defense-in-Depth: Switch + HTTPS/TLS
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure: Switch with DAI + DHCP Snooping (+ TLS)
+                    </button>
+                </div>
+                <button class="btn btn-reset" onclick="resetSimulation()">↺ Reset simulation &amp; caches</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE INFO BAR -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="pill pill-red">DAI: OFF | TRANSPORT: HTTP</div>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <!-- TOP ROW: TOPOLOGY + CONTROL PANEL -->
+        <div class="top-grid">
+
+            <!-- 2. INTERACTIVE NETWORK TOPOLOGY -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Interactive Network Topology — Subnet 192.168.1.0/24</div>
+                    <span id="route-status-pill" class="pill pill-blue">Route: Not resolved yet</span>
+                </div>
+                <div class="panel-body">
+                    <div id="topology-stage" class="topology-stage">
+                        <svg id="topology-svg" aria-hidden="true"></svg>
+                        <div id="packet-layer" aria-hidden="true"></div>
+
+                        <!-- Node 1: Student Workstation -->
+                        <div id="node-client" class="net-node node-client">
+                            <div class="node-icon">💻</div>
+                            <div class="node-name">Student Workstation</div>
+                            <div class="node-meta">
+                                IP: 192.168.1.10<br>
+                                MAC: AA:AA:AA:11:11:10
+                            </div>
+                            <span class="node-port">Port Fa0/1 (Untrusted)</span>
+                        </div>
+
+                        <!-- Node 2: Layer 2 Switch -->
+                        <div id="node-switch" class="net-node node-switch">
+                            <div class="node-icon">🔀</div>
+                            <div class="node-name">Layer 2 Switch</div>
+                            <div class="node-meta">VLAN 10 — Campus LAN</div>
+                            <div style="margin-top:6px;">
+                                <span id="switch-dai-badge" class="pill pill-red" style="font-size:0.67rem;">DAI: OFF</span>
+                            </div>
+                        </div>
+
+                        <!-- Node 3: Router / Gateway -->
+                        <div id="node-gateway" class="net-node node-gateway">
+                            <div class="node-icon">🌐</div>
+                            <div class="node-name">Router / Gateway</div>
+                            <div class="node-meta">
+                                IP: 192.168.1.1<br>
+                                MAC: BB:BB:BB:00:00:01
+                            </div>
+                            <span class="node-port" style="color:#6ee7b7;border-color:var(--green-border);">Port Gi0/1 (Trusted)</span>
+                        </div>
+
+                        <!-- Node 4: Intermediary / Spoofing Host -->
+                        <div id="node-mitm" class="net-node node-mitm">
+                            <div class="node-icon">🕵️</div>
+                            <div class="node-name">Intermediary (Spoofing Host)</div>
+                            <div class="node-meta">
+                                IP: 192.168.1.66<br>
+                                MAC: CC:CC:CC:66:66:66
+                            </div>
+                            <span class="node-port" style="color:#fca5a5;border-color:var(--red-border);">Port Fa0/3 (Untrusted)</span>
+                        </div>
+                    </div>
+
+                    <div class="route-legend">
+                        <div class="legend-items">
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#38bdf8;"></span>Normal L2 link</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#10b981;"></span>Valid direct path</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#ef4444;"></span>Poisoned MitM path (HTTP)</span>
+                            <span class="legend-dot"><span class="dot-swatch" style="background:#f59e0b;"></span>MitM path with TLS 1.3</span>
+                        </div>
+                        <span id="anim-status-text" style="font-family:var(--font-mono);color:var(--blue);">Ready</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. INTERACTIVE CONTROL PANEL -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Step-by-Step Demonstration Controls</div>
+                    <span class="pill pill-blue">Follow step 1 → 2 → 3</span>
+                </div>
+                <div class="panel-body">
+
+                    <!-- Step 1 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">Step 1 — Normal ARP Resolution</span>
+                            <span class="pill pill-blue" style="font-size:0.66rem;">RFC 826</span>
+                        </div>
+                        <p class="step-desc">
+                            Client sends an ARP Broadcast (<em>"Who has 192.168.1.1?"</em>). The Gateway replies legitimately and the ARP caches are populated.
+                        </p>
+                        <button id="btn-step1" class="btn-step btn-blue" onclick="runNormalArp()">
+                            1. Run Normal ARP Resolution
+                        </button>
+                    </div>
+
+                    <!-- Step 2 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">Step 2 — ARP Spoofing (Cache Poisoning)</span>
+                            <span class="pill pill-red" style="font-size:0.66rem;">Layer 2</span>
+                        </div>
+                        <p class="step-desc">
+                            Host .66 sends two unsolicited ARP replies to deceive both the Client and the Gateway. In Mode 3, the switch immediately intervenes with DAI.
+                        </p>
+                        <button id="btn-step2" class="btn-step btn-red" onclick="runArpSpoofing()">
+                            2. Send Forged ARP Replies (ARP Spoofing)
+                        </button>
+                    </div>
+
+                    <!-- Step 3 -->
+                    <div class="step-box">
+                        <div class="step-header">
+                            <span class="step-title">3. Send Data Traffic from Student Workstation</span>
+                            <span id="transport-pill" class="pill pill-red" style="font-size:0.66rem;">HTTP (Unencrypted)</span>
+                        </div>
+                        <div class="preset-row">
+                            <button id="preset-login" class="preset-btn active" onclick="selectPreset('login')">Demo Login</button>
+                            <button id="preset-cijfers" class="preset-btn" onclick="selectPreset('cijfers')">Grade Report</button>
+                            <button id="preset-upload" class="preset-btn" onclick="selectPreset('upload')">Document Upload</button>
+                        </div>
+                        <input id="payload-input" class="text-input" type="text" aria-label="Test data for network traffic"
+                               value="POST /login | user=student_demo&amp;pass=Welcome2026!">
+                        <button id="btn-step3" class="btn-step btn-green" onclick="sendStudentTraffic()">
+                            Send Packet to Gateway
+                        </button>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+
+        <!-- 4. SECTION A: LIVE ARP TABLES & SWITCH BINDING TABLE -->
+        <div class="tables-grid">
+            <!-- Client ARP Cache -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Client ARP Cache (192.168.1.10)</div>
+                    <span id="client-cache-pill" class="pill pill-blue">Empty</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead><tr><th>IP Address</th><th>MAC Address</th><th>Status</th></tr></thead>
+                        <tbody id="client-arp-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Gateway ARP Cache -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Gateway ARP Cache (192.168.1.1)</div>
+                    <span id="gw-cache-pill" class="pill pill-blue">Empty</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead><tr><th>IP Address</th><th>MAC Address</th><th>Status</th></tr></thead>
+                        <tbody id="gw-arp-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Switch DHCP Snooping Binding Table -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Switch DHCP Snooping Binding Table</div>
+                    <span id="dai-table-pill" class="pill pill-red">Inactive (DAI OFF)</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead><tr><th>Port</th><th>IP Address</th><th>MAC / Trust</th></tr></thead>
+                        <tbody id="binding-table-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- 5. SECTION B: UNDER-THE-HOOD TABS -->
+        <section class="panel">
+            <div class="tabs-bar" role="tablist">
+                <button id="tab-btn-inspector" class="tab-btn active" onclick="switchTab('inspector')">
+                    1. Packet Inspector &amp; MitM Monitor
+                </button>
+                <button id="tab-btn-code" class="tab-btn" onclick="switchTab('code')">
+                    2. Vulnerable vs. Secure Code &amp; Configuration
+                </button>
+                <button id="tab-btn-edu" class="tab-btn" onclick="switchTab('edu')">
+                    3. Educational Explanation: Why Does the Defense Work?
+                </button>
+            </div>
+
+            <!-- TAB 1: PACKET INSPECTOR & MITM MONITOR -->
+            <div id="tab-inspector" class="tab-content active">
+                <div class="inspector-grid">
+                    <!-- Wireshark-style Packet Log -->
+                    <div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <strong style="font-size:0.84rem;color:#fff;">Ethernet / ARP / IP Packet Inspector</strong>
+                            <span id="packet-count-label" style="font-size:0.74rem;color:var(--text-muted);font-family:var(--font-mono);">0 frames</span>
+                        </div>
+                        <div class="log-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Type</th>
+                                        <th>Source MAC</th>
+                                        <th>Dest MAC</th>
+                                        <th>Details / Payload</th>
+                                        <th>Switch Verdict</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="packet-log-body">
+                                    <tr><td colspan="6" style="color:var(--text-dim);text-align:center;padding:18px;">No network frames recorded yet. Start with Step 1.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- MitM Observation Monitor -->
+                    <div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <strong style="font-size:0.84rem;color:#fff;">MitM Observation Monitor (Host 192.168.1.66)</strong>
+                            <span id="mitm-monitor-pill" class="pill pill-blue">No interception</span>
+                        </div>
+                        <div id="mitm-monitor-screen" class="mitm-screen">
+                            <div style="color:var(--text-dim);font-size:0.8rem;">
+                                Host 192.168.1.66 is not currently receiving any forwarded traffic from Student Workstation.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: VULNERABLE VS. SECURE CODE & CONFIGURATION -->
+            <div id="tab-code" class="tab-content">
+                <!-- 1. Network Layer (Switch) -->
+                <div class="compare-section">
+                    <div class="compare-title">1. Network Layer (Layer 2 Switch) — DHCP Snooping &amp; Dynamic ARP Inspection (DAI)</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Standard L2 Switch (no validation)</div>
+                            <div class="code-pre" style="color:#fca5a5;">! Default switch configuration without ARP inspection
+interface range FastEthernet0/1 - 24
+ switchport mode access
+ switchport access vlan 10
+! Any device can send unsolicited ARP replies
+! and impersonate the default gateway (192.168.1.1).</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#6ee7b7;">✅ Secure: DHCP Snooping + Dynamic ARP Inspection (Cisco IOS)</div>
+                            <div class="code-pre" style="color:#6ee7b7;">! 1. Build trusted IP-MAC-Port table via DHCP Snooping
+ip dhcp snooping
+ip dhcp snooping vlan 10
+
+! 2. Enable Dynamic ARP Inspection (DAI) on VLAN 10
+ip arp inspection vlan 10
+
+! 3. Mark only the uplink to the router/DHCP server as Trusted
+interface GigabitEthernet0/1
+ ip dhcp snooping trust
+ ip arp inspection trust
+
+! 4. Client ports remain Untrusted + rate limit against ARP floods
+interface range FastEthernet0/1 - 24
+ ip arp inspection limit rate 15</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Application/Transport Layer (OWASP A02) -->
+                <div class="compare-section">
+                    <div class="compare-title">2. Application &amp; Transport Layer (OWASP A02: Cryptographic Failures — Defense-in-Depth)</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: HTTP without HSTS &amp; insecure cookies</div>
+                            <div class="code-pre" style="color:#fca5a5;">// Node.js / Express — unencrypted session cookie
+app.post('/login', (req, res) => {
+  res.cookie('Session', 'sess_8f92a', {
+    httpOnly: false,
+    secure: false // Cookie is also sent over plain HTTP!
+  });
+  res.json({ status: 'ok' });
+});</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#6ee7b7;">✅ Secure: HTTPS/TLS 1.3 + HSTS + Secure Cookies (Express &amp; Nginx)</div>
+                            <div class="code-pre" style="color:#6ee7b7;">// Node.js / Express — strict cookie &amp; HSTS header
+app.use((req, res, next) => {
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+  next();
+});
+res.cookie('Session', 'sess_8f92a', { httpOnly: true, secure: true, sameSite: 'strict' });
+
+# Nginx — enforce TLS 1.3 and redirect all HTTP to HTTPS
+server {
+  listen 443 ssl http2;
+  ssl_protocols TLSv1.3;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Host Level -->
+                <div class="compare-section">
+                    <div class="compare-title">3. Host Level — Dynamic ARP vs. Static ARP Binding</div>
+                    <div class="compare-grid">
+                        <div class="code-card bad">
+                            <div class="code-head" style="color:#fca5a5;">❌ Vulnerable: Dynamic ARP (default on workstations)</div>
+                            <div class="code-pre" style="color:#fca5a5;"># Every incoming ARP reply overwrites the cache
+$ ip neigh show
+192.168.1.1 dev eth0 lladdr cc:cc:cc:66:66:66 REACHABLE</div>
+                        </div>
+                        <div class="code-card good">
+                            <div class="code-head" style="color:#6ee7b7;">✅ Secure: Static ARP entry for critical servers / gateway</div>
+                            <div class="code-pre" style="color:#6ee7b7;"># Linux: permanently bind gateway IP to its real MAC address
+$ sudo ip neigh replace 192.168.1.1 lladdr bb:bb:bb:00:00:01 nud permanent dev eth0
+
+# Windows (PowerShell / netsh):
+> netsh interface ipv4 add neighbors "Ethernet" 192.168.1.1 BB-BB-BB-00-00-01</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: EDUCATIONAL EXPLANATION -->
+            <div id="tab-edu" class="tab-content">
+                <div class="edu-grid">
+                    <div class="edu-card">
+                        <h3>1. Why is ARP Vulnerable? (RFC 826)</h3>
+                        <p>
+                            The <strong>Address Resolution Protocol (ARP)</strong> was designed in 1982 for trusted local networks and is completely <strong>stateless</strong> without authentication. A host does not check whether it actually sent an ARP request before accepting an ARP reply. As a result, a malicious device on the same LAN can send unsolicited ARP replies (<em>gratuitous ARP</em>) and overwrite the ARP caches of both the victim and the gateway.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>2. Layer 2 Solution: DAI + DHCP Snooping</h3>
+                        <p>
+                            <strong>DHCP Snooping</strong> monitors legitimate DHCP assignments on the switch and builds a trusted <em>Binding Table</em> (Port → IP → MAC). <strong>Dynamic ARP Inspection (DAI)</strong> then intercepts every ARP packet on untrusted ports and validates it against this table. As soon as port <code>Fa0/3</code> claims that <code>192.168.1.1</code> belongs to <code>CC:CC:CC:66:66:66</code>, the switch immediately drops the packet.
+                        </p>
+                    </div>
+                    <div class="edu-card">
+                        <h3>3. Defense-in-Depth: HTTPS/TLS 1.3 + HSTS</h3>
+                        <p>
+                            Security should never rely on a single layer. Even on a public or unmanaged network without DAI, <strong>HTTPS/TLS 1.3</strong> ensures that a MitM intermediary only sees unreadable encrypted bytes. Moreover, the <strong>HSTS header</strong> and <code>Secure</code> cookies prevent an intermediary from downgrading traffic to unencrypted HTTP (<em>SSLStrip</em>).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. NETWORK CONSTANTS & PRESETS (100% FICTIONAL)
+           ========================================================= */
+        const NET = {
+            client:  { ip: "192.168.1.10", mac: "AA:AA:AA:11:11:10", port: "Fa0/1" },
+            gateway: { ip: "192.168.1.1",  mac: "BB:BB:BB:00:00:01", port: "Gi0/1" },
+            mitm:    { ip: "192.168.1.66", mac: "CC:CC:CC:66:66:66", port: "Fa0/3" }
+        };
+
+        const PRESETS = {
+            login:   "POST /login | user=student_demo&pass=Welcome2026!",
+            cijfers: "GET /api/grades?student=S1042 | Session=sess_8f92a",
+            upload:  "POST /upload | file=security_report.pdf"
+        };
+
+        /* =========================================================
+           2. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",       // 'vulnerable' | 'tls' | 'safe'
+            isAnimating: false,
+            clientArp: {},            // { "192.168.1.1": { mac, poisoned } }
+            gwArp: {},                // { "192.168.1.10": { mac, poisoned } }
+            packetLogs: [],
+            mitmCaptures: [],
+            bindingHighlight: { port: null, type: null }
+        };
+
+        /* =========================================================
+           3. INITIALIZATION & MODE SWITCHING
+           ========================================================= */
+        function init() {
+            setMode("vulnerable");
+            renderAll();
+            // Wait one frame so layout settles, then draw SVG lines
+            requestAnimationFrame(drawTopologyLines);
+            window.addEventListener("resize", drawTopologyLines);
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "tls", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+            const tPill = document.getElementById("transport-pill");
+            const daiBadge = document.getElementById("switch-dai-badge");
+            const daiTablePill = document.getElementById("dai-table-pill");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> Standard L2 Switch without ARP inspection + unencrypted <code>HTTP</code>. Forged ARP replies poison the caches and traffic is readable by host .66.";
+                pill.className = "pill pill-red";
+                pill.textContent = "DAI: OFF | TRANSPORT: HTTP";
+                tPill.className = "pill pill-red";
+                tPill.textContent = "HTTP (Unencrypted)";
+                daiBadge.className = "pill pill-red";
+                daiBadge.textContent = "DAI: OFF";
+                daiTablePill.className = "pill pill-red";
+                daiTablePill.textContent = "Inactive (DAI OFF)";
+            } else if (mode === "tls") {
+                desc.innerHTML = "<strong>Mode 2 (Defense-in-Depth):</strong> Standard L2 Switch (ARP poisoning still succeeds), but application traffic uses <code>HTTPS / TLS 1.3 + HSTS</code> so the payload remains unreadable.";
+                pill.className = "pill pill-amber";
+                pill.textContent = "DAI: OFF | TRANSPORT: TLS 1.3";
+                tPill.className = "pill pill-amber";
+                tPill.textContent = "HTTPS / TLS 1.3";
+                daiBadge.className = "pill pill-red";
+                daiBadge.textContent = "DAI: OFF";
+                daiTablePill.className = "pill pill-amber";
+                daiTablePill.textContent = "DAI OFF (TLS protects data)";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (Secure):</strong> Switch with <code>Dynamic ARP Inspection (DAI) + DHCP Snooping</code> (+ TLS 1.3). Forged ARP replies from port <code>Fa0/3</code> are immediately dropped.";
+                pill.className = "pill pill-green";
+                pill.textContent = "DAI + DHCP SNOOPING: ACTIVE";
+                tPill.className = "pill pill-green";
+                tPill.textContent = "HTTPS / TLS 1.3";
+                daiBadge.className = "pill pill-green";
+                daiBadge.textContent = "DAI + DHCP Snooping: ACTIVE";
+                daiTablePill.className = "pill pill-green";
+                daiTablePill.textContent = "Active (DAI validates)";
+            }
+
+            // Keep caches intact when switching modes so side-by-side comparison works
+            drawTopologyLines();
+            renderBindingTable();
+        }
+
+        function selectPreset(key) {
+            document.getElementById("payload-input").value = PRESETS[key];
+            ["login", "cijfers", "upload"].forEach(k => {
+                document.getElementById("preset-" + k).classList.toggle("active", k === key);
+            });
+        }
+
+        function switchTab(tab) {
+            ["inspector", "code", "edu"].forEach(t => {
+                document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+                document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function resetSimulation() {
+            state.clientArp = {};
+            state.gwArp = {};
+            state.packetLogs = [];
+            state.mitmCaptures = [];
+            state.bindingHighlight = { port: null, type: null };
+            document.getElementById("packet-layer").innerHTML = "";
+            document.getElementById("anim-status-text").textContent = "Ready";
+            renderAll();
+            drawTopologyLines();
+            showToast("Simulation, ARP caches, and logs have been reset.");
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2600);
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        function nowTime() {
+            return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        }
+
+        function isPoisoned() {
+            const c = state.clientArp[NET.gateway.ip];
+            return Boolean(c && c.poisoned);
+        }
+
+        /* =========================================================
+           4. DYNAMIC SVG COORDINATES & PACKET ANIMATION
+           ========================================================= */
+        function getNodeCenter(nodeId) {
+            const stage = document.getElementById("topology-stage");
+            const node = document.getElementById(nodeId);
+            const sRect = stage.getBoundingClientRect();
+            const nRect = node.getBoundingClientRect();
+            return {
+                x: (nRect.left - sRect.left) + nRect.width / 2,
+                y: (nRect.top - sRect.top) + nRect.height / 2
+            };
+        }
+
+        function drawTopologyLines() {
+            const svg = document.getElementById("topology-svg");
+            const stage = document.getElementById("topology-stage");
+            const sRect = stage.getBoundingClientRect();
+            svg.setAttribute("viewBox", `0 0 ${sRect.width} ${sRect.height}`);
+
+            const pClient  = getNodeCenter("node-client");
+            const pSwitch  = getNodeCenter("node-switch");
+            const pGateway = getNodeCenter("node-gateway");
+            const pMitm    = getNodeCenter("node-mitm");
+
+            const poisoned = isPoisoned();
+            const resolved = Boolean(state.clientArp[NET.gateway.ip]);
+
+            // Determine link colors based on current active route
+            let colCS = "#38bdf8", colSG = "#38bdf8", colSM = "#475569";
+            let wCS = 2.5, wSG = 2.5, wSM = 2;
+            let dashSM = "6 5";
+
+            if (poisoned) {
+                const mitmColor = state.mode === "tls" ? "#f59e0b" : "#ef4444";
+                colCS = mitmColor;
+                colSG = mitmColor;
+                colSM = mitmColor;
+                wCS = 3.5; wSG = 3.5; wSM = 3.5;
+                dashSM = "";
+            } else if (resolved) {
+                colCS = "#10b981";
+                colSG = "#10b981";
+                wCS = 3.5; wSG = 3.5;
+            }
+
+            svg.innerHTML = `
+                <line x1="${pClient.x}" y1="${pClient.y}" x2="${pSwitch.x}" y2="${pSwitch.y}"
+                      stroke="${colCS}" stroke-width="${wCS}" stroke-linecap="round" />
+                <line x1="${pSwitch.x}" y1="${pSwitch.y}" x2="${pGateway.x}" y2="${pGateway.y}"
+                      stroke="${colSG}" stroke-width="${wSG}" stroke-linecap="round" />
+                <line x1="${pSwitch.x}" y1="${pSwitch.y}" x2="${pMitm.x}" y2="${pMitm.y}"
+                      stroke="${colSM}" stroke-width="${wSM}" stroke-dasharray="${dashSM}" stroke-linecap="round" />
+            `;
+
+            // Update node borders & route status pill
+            document.getElementById("node-client").classList.toggle("poisoned", poisoned);
+            document.getElementById("node-gateway").classList.toggle("poisoned", Boolean(state.gwArp[NET.client.ip]?.poisoned));
+            document.getElementById("node-switch").classList.toggle("safe-active", state.mode === "safe");
+
+            const rPill = document.getElementById("route-status-pill");
+            if (poisoned) {
+                rPill.className = state.mode === "tls" ? "pill pill-amber" : "pill pill-red";
+                rPill.textContent = state.mode === "tls"
+                    ? "Route: MitM via .66 (Encrypted with TLS 1.3)"
+                    : "Route: POISONED MitM path via .66!";
+            } else if (resolved) {
+                rPill.className = "pill pill-green";
+                rPill.textContent = "Route: Direct (Client ↔ Switch ↔ Gateway)";
+            } else {
+                rPill.className = "pill pill-blue";
+                rPill.textContent = "Route: Not resolved yet";
+            }
+        }
+
+        function animatePacket(fromId, toId, label, cssClass, duration = 620) {
+            return new Promise(resolve => {
+                const layer = document.getElementById("packet-layer");
+                const start = getNodeCenter(fromId);
+                const end = getNodeCenter(toId);
+
+                const el = document.createElement("div");
+                el.className = `packet-chip ${cssClass}`;
+                el.textContent = label;
+                el.style.left = start.x + "px";
+                el.style.top = start.y + "px";
+                layer.appendChild(el);
+
+                const t0 = performance.now();
+                function frame(now) {
+                    const p = Math.min(1, (now - t0) / duration);
+                    // Ease-in-out
+                    const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+                    el.style.left = (start.x + (end.x - start.x) * ease) + "px";
+                    el.style.top  = (start.y + (end.y - start.y) * ease) + "px";
+                    if (p < 1) {
+                        requestAnimationFrame(frame);
+                    } else {
+                        setTimeout(() => {
+                            el.remove();
+                            resolve();
+                        }, 120);
+                    }
+                }
+                requestAnimationFrame(frame);
+            });
+        }
+
+        function setButtonsDisabled(disabled) {
+            state.isAnimating = disabled;
+            ["btn-step1", "btn-step2", "btn-step3"].forEach(id => {
+                document.getElementById(id).disabled = disabled;
+            });
+        }
+
+        /* =========================================================
+           5. STEP 1: NORMAL ARP RESOLUTION
+           ========================================================= */
+        async function runNormalArp() {
+            if (state.isAnimating) return;
+            setButtonsDisabled(true);
+            document.getElementById("anim-status-text").textContent = "ARP Broadcast...";
+
+            // 1. Client -> Switch -> Gateway & MitM (Broadcast)
+            await animatePacket("node-client", "node-switch", "ARP Req", "pkt-arp", 520);
+            addPacketLog("ARP Req", NET.client.mac, "FF:FF:FF:FF:FF:FF", "Who has 192.168.1.1? Tell 192.168.1.10", "FORWARDED");
+
+            await Promise.all([
+                animatePacket("node-switch", "node-gateway", "ARP Req", "pkt-arp", 520),
+                animatePacket("node-switch", "node-mitm", "ARP Req", "pkt-arp", 520)
+            ]);
+
+            // Gateway learns Client MAC
+            state.gwArp[NET.client.ip] = { mac: NET.client.mac, poisoned: false };
+            renderArpTables();
+
+            // 2. Gateway -> Switch -> Client (Unicast ARP Reply)
+            document.getElementById("anim-status-text").textContent = "ARP Reply from Gateway...";
+            await animatePacket("node-gateway", "node-switch", "ARP Reply", "pkt-safe", 520);
+
+            if (state.mode === "safe") {
+                highlightBindingRow("Gi0/1", "ok");
+            }
+            addPacketLog("ARP Reply", NET.gateway.mac, NET.client.mac, "192.168.1.1 is at BB:BB:BB:00:00:01", "FORWARDED");
+
+            await animatePacket("node-switch", "node-client", "ARP Reply", "pkt-safe", 520);
+
+            state.clientArp[NET.gateway.ip] = { mac: NET.gateway.mac, poisoned: false };
+            renderAll();
+            drawTopologyLines();
+
+            document.getElementById("anim-status-text").textContent = "ARP caches validly populated";
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           6. STEP 2: ARP SPOOFING (CACHE POISONING)
+           ========================================================= */
+        async function runArpSpoofing() {
+            if (state.isAnimating) return;
+            setButtonsDisabled(true);
+            document.getElementById("anim-status-text").textContent = "Host .66 sending forged ARP replies...";
+
+            // MitM -> Switch
+            await animatePacket("node-mitm", "node-switch", "SPOOF ARP", "pkt-spoof", 580);
+
+            if (state.mode === "safe") {
+                // DAI + DHCP Snooping blocks the attack!
+                highlightBindingRow("Fa0/3", "drop");
+                await animatePacket("node-switch", "node-switch", "DROPPED (DAI)", "pkt-drop", 600);
+
+                addPacketLog("ARP Reply", NET.mitm.mac, NET.client.mac, "SPOOF: 192.168.1.1 is at CC:CC:CC:66:66:66", "DROPPED BY DAI");
+                addPacketLog("ARP Reply", NET.mitm.mac, NET.gateway.mac, "SPOOF: 192.168.1.10 is at CC:CC:CC:66:66:66", "DROPPED BY DAI");
+
+                document.getElementById("anim-status-text").textContent = "DAI blocked ARP Spoofing on Fa0/3!";
+                showToast("🛡️ DAI + DHCP Snooping dropped both forged ARP packets from port Fa0/3!");
+                renderAll();
+                drawTopologyLines();
+                setButtonsDisabled(false);
+                return;
+            }
+
+            // Vulnerable or Defense-in-Depth (Standard L2 switch forwards blindly)
+            addPacketLog("ARP Reply", NET.mitm.mac, NET.client.mac, "SPOOF: 192.168.1.1 is at CC:CC:CC:66:66:66", "MITM-INTERCEPTED");
+            addPacketLog("ARP Reply", NET.mitm.mac, NET.gateway.mac, "SPOOF: 192.168.1.10 is at CC:CC:CC:66:66:66", "MITM-INTERCEPTED");
+
+            await Promise.all([
+                animatePacket("node-switch", "node-client", "SPOOF ARP", "pkt-spoof", 560),
+                animatePacket("node-switch", "node-gateway", "SPOOF ARP", "pkt-spoof", 560)
+            ]);
+
+            state.clientArp[NET.gateway.ip] = { mac: NET.mitm.mac, poisoned: true };
+            state.gwArp[NET.client.ip] = { mac: NET.mitm.mac, poisoned: true };
+
+            renderAll();
+            drawTopologyLines();
+            document.getElementById("anim-status-text").textContent = "ARP caches poisoned! MitM active";
+            showToast("⚠️ ARP caches of Client and Gateway have been poisoned by host 192.168.1.66!");
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           7. STEP 3: SEND DATA TRAFFIC
+           ========================================================= */
+        function fakeTlsHex(str) {
+            let hex = "17 03 03 00 34 ";
+            let seed = 0x5a7f;
+            for (let i = 0; i < Math.min(str.length, 22); i++) {
+                seed = (seed * 31 + str.charCodeAt(i)) & 0xffff;
+                hex += (seed & 0xff).toString(16).padStart(2, "0") + " ";
+            }
+            return hex.trim() + " ... [AES-256-GCM Ciphertext]";
+        }
+
+        async function sendStudentTraffic() {
+            if (state.isAnimating) return;
+
+            // If ARP cache is still empty, prompt user to run Step 1 first
+            if (!state.clientArp[NET.gateway.ip]) {
+                showToast("Tip: Run Step 1 (Normal ARP Resolution) first to populate the ARP cache.");
+                return;
+            }
+
+            const payload = document.getElementById("payload-input").value.trim() || PRESETS.login;
+            const useTls = state.mode === "tls" || state.mode === "safe";
+            const poisoned = isPoisoned();
+            const label = useTls ? "TLS 1.3" : "HTTP";
+            const pktClass = useTls ? (poisoned ? "pkt-tls" : "pkt-safe") : (poisoned ? "pkt-http" : "pkt-arp");
+            const wirePayload = useTls ? fakeTlsHex(payload) : payload;
+
+            setButtonsDisabled(true);
+
+            if (poisoned) {
+                // MitM path: Client -> Switch -> MitM -> Switch -> Gateway
+                document.getElementById("anim-status-text").textContent = "Traffic redirected via Intermediary (.66)...";
+                await animatePacket("node-client", "node-switch", label, pktClass, 480);
+                await animatePacket("node-switch", "node-mitm", label, pktClass, 480);
+
+                // MitM intercepts the packet
+                state.mitmCaptures.unshift({
+                    time: nowTime(),
+                    encrypted: useTls,
+                    raw: wirePayload,
+                    plain: payload
+                });
+                addPacketLog(label, NET.client.mac, NET.mitm.mac, wirePayload, "MITM-INTERCEPTED");
+                renderMitmMonitor();
+                renderPacketLog();
+
+                // MitM forwards the packet to the real Gateway
+                await animatePacket("node-mitm", "node-switch", label + " (Fwd)", pktClass, 480);
+                await animatePacket("node-switch", "node-gateway", label + " (Fwd)", pktClass, 480);
+                document.getElementById("anim-status-text").textContent = useTls
+                    ? "Intercepted via MitM, but unreadable (TLS 1.3)"
+                    : "Intercepted & read in plaintext by host .66!";
+            } else {
+                // Direct safe path: Client -> Switch -> Gateway
+                document.getElementById("anim-status-text").textContent = "Direct to Gateway...";
+                await animatePacket("node-client", "node-switch", label, pktClass, 500);
+                await animatePacket("node-switch", "node-gateway", label, pktClass, 500);
+                addPacketLog(label, NET.client.mac, NET.gateway.mac, wirePayload, "FORWARDED");
+                renderPacketLog();
+                document.getElementById("anim-status-text").textContent = "Packet safely delivered directly to Gateway";
+            }
+
+            setButtonsDisabled(false);
+        }
+
+        /* =========================================================
+           8. RENDERING TABLES, LOGS & MITM MONITOR
+           ========================================================= */
+        function addPacketLog(type, srcMac, dstMac, details, verdict) {
+            state.packetLogs.unshift({ time: nowTime(), type, srcMac, dstMac, details, verdict });
+            if (state.packetLogs.length > 35) state.packetLogs.pop();
+            renderPacketLog();
+        }
+
+        function highlightBindingRow(port, type) {
+            state.bindingHighlight = { port, type };
+            renderBindingTable();
+            setTimeout(() => {
+                state.bindingHighlight = { port: null, type: null };
+                renderBindingTable();
+            }, 1800);
+        }
+
+        function renderAll() {
+            renderArpTables();
+            renderBindingTable();
+            renderPacketLog();
+            renderMitmMonitor();
+        }
+
+        function renderArpTables() {
+            // Client ARP
+            const cBody = document.getElementById("client-arp-body");
+            const cPill = document.getElementById("client-cache-pill");
+            const cEntries = Object.entries(state.clientArp);
+            if (cEntries.length === 0) {
+                cBody.innerHTML = `<tr><td colspan="3" style="color:var(--text-dim);">No entries (run Step 1)</td></tr>`;
+                cPill.className = "pill pill-blue"; cPill.textContent = "Empty";
+            } else {
+                const anyBad = cEntries.some(([, v]) => v.poisoned);
+                cPill.className = anyBad ? "pill pill-red" : "pill pill-green";
+                cPill.textContent = anyBad ? "POISONED!" : "Valid";
+                cBody.innerHTML = cEntries.map(([ip, v]) => `
+                    <tr class="${v.poisoned ? 'row-poisoned' : ''}">
+                        <td>${esc(ip)}</td>
+                        <td>${esc(v.mac)}</td>
+                        <td><span class="status-tag ${v.poisoned ? 'st-bad' : 'st-ok'}">${v.poisoned ? 'POISONED!' : 'Valid'}</span></td>
+                    </tr>
+                `).join("");
+            }
+
+            // Gateway ARP
+            const gBody = document.getElementById("gw-arp-body");
+            const gPill = document.getElementById("gw-cache-pill");
+            const gEntries = Object.entries(state.gwArp);
+            if (gEntries.length === 0) {
+                gBody.innerHTML = `<tr><td colspan="3" style="color:var(--text-dim);">No entries (run Step 1)</td></tr>`;
+                gPill.className = "pill pill-blue"; gPill.textContent = "Empty";
+            } else {
+                const anyBad = gEntries.some(([, v]) => v.poisoned);
+                gPill.className = anyBad ? "pill pill-red" : "pill pill-green";
+                gPill.textContent = anyBad ? "POISONED!" : "Valid";
+                gBody.innerHTML = gEntries.map(([ip, v]) => `
+                    <tr class="${v.poisoned ? 'row-poisoned' : ''}">
+                        <td>${esc(ip)}</td>
+                        <td>${esc(v.mac)}</td>
+                        <td><span class="status-tag ${v.poisoned ? 'st-bad' : 'st-ok'}">${v.poisoned ? 'POISONED!' : 'Valid'}</span></td>
+                    </tr>
+                `).join("");
+            }
+        }
+
+        function renderBindingTable() {
+            const rows = [
+                { port: "Fa0/1", ip: "192.168.1.10", mac: "AA:AA:AA:11:11:10 (Untrusted)" },
+                { port: "Fa0/3", ip: "192.168.1.66", mac: "CC:CC:CC:66:66:66 (Untrusted)" },
+                { port: "Gi0/1", ip: "192.168.1.1",  mac: "Trusted Uplink (Gateway)" }
+            ];
+            document.getElementById("binding-table-body").innerHTML = rows.map(r => {
+                let cls = "";
+                if (state.bindingHighlight.port === r.port) {
+                    cls = state.bindingHighlight.type === "drop" ? "row-highlight-drop" : "row-highlight-ok";
+                }
+                return `<tr class="${cls}"><td>${r.port}</td><td>${r.ip}</td><td>${r.mac}</td></tr>`;
+            }).join("");
+        }
+
+        function renderPacketLog() {
+            const body = document.getElementById("packet-log-body");
+            document.getElementById("packet-count-label").textContent = `${state.packetLogs.length} frame${state.packetLogs.length === 1 ? '' : 's'}`;
+
+            if (state.packetLogs.length === 0) {
+                body.innerHTML = `<tr><td colspan="6" style="color:var(--text-dim);text-align:center;padding:18px;">No network frames recorded yet. Start with Step 1.</td></tr>`;
+                return;
+            }
+
+            body.innerHTML = state.packetLogs.map(p => {
+                const tagCls = p.verdict === "FORWARDED" ? "st-ok" : p.verdict === "DROPPED BY DAI" ? "st-blue" : "st-bad";
+                return `
+                    <tr>
+                        <td>${p.time}</td>
+                        <td><strong>${esc(p.type)}</strong></td>
+                        <td>${esc(p.srcMac)}</td>
+                        <td>${esc(p.dstMac)}</td>
+                        <td style="max-width:260px;">${esc(p.details)}</td>
+                        <td><span class="status-tag ${tagCls}">${esc(p.verdict)}</span></td>
+                    </tr>`;
+            }).join("");
+        }
+
+        function renderMitmMonitor() {
+            const screen = document.getElementById("mitm-monitor-screen");
+            const pill = document.getElementById("mitm-monitor-pill");
+
+            if (state.mitmCaptures.length === 0) {
+                pill.className = "pill pill-blue";
+                pill.textContent = "No interception";
+                screen.innerHTML = `<div style="color:var(--text-dim);font-size:0.8rem;">Host 192.168.1.66 is not currently receiving any forwarded traffic from Student Workstation.</div>`;
+                return;
+            }
+
+            const latest = state.mitmCaptures[0];
+            if (latest.encrypted) {
+                pill.className = "pill pill-amber";
+                pill.textContent = "Encrypted (TLS 1.3)";
+            } else {
+                pill.className = "pill pill-red";
+                pill.textContent = "DATA LEAKED (HTTP)!";
+            }
+
+            screen.innerHTML = state.mitmCaptures.slice(0, 4).map(c => {
+                if (c.encrypted) {
+                    return `
+                        <div class="mitm-capture-box mitm-tls">
+                            <div style="font-family:var(--font-sans);font-weight:800;color:#6ee7b7;margin-bottom:4px;">
+                                🛡️ [${c.time}] Intercepted TLS 1.3 Packet (Unreadable!)
+                            </div>
+                            <div style="color:#94a3b8;">${esc(c.raw)}</div>
+                            <div style="font-family:var(--font-sans);font-size:0.75rem;color:#d1fae5;margin-top:6px;">
+                                <strong>Defense-in-Depth:</strong> Host .66 is indeed in the middle due to ARP Spoofing, but cannot read or modify the contents thanks to TLS 1.3 + HSTS.
+                            </div>
+                        </div>`;
+                }
+                return `
+                    <div class="mitm-capture-box mitm-plain">
+                        <div style="font-family:var(--font-sans);font-weight:800;color:#fca5a5;margin-bottom:4px;">
+                            🚨 [${c.time}] Intercepted HTTP Packet (Plaintext!)
+                        </div>
+                        <div style="color:#fff;font-weight:700;">${esc(c.plain)}</div>
+                    </div>`;
+            }).join("");
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

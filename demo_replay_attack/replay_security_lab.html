@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔁 Replay Attack Security Lab — Interactive Lesson Demo</title>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS & BASE STYLING (100% STANDALONE, NO CDN)
+           ========================================================= */
+        :root {
+            --bg-app: #0b1120;
+            --bg-panel: #111827;
+            --bg-card: #1e293b;
+            --bg-input: #0f172a;
+            --border: #334155;
+            --border-subtle: #1f2937;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --cyan: #38bdf8;
+            --indigo: #6366f1;
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.14);
+            --danger-border: rgba(239, 68, 68, 0.5);
+            --success: #10b981;
+            --success-bg: rgba(16, 185, 129, 0.14);
+            --success-border: rgba(16, 185, 129, 0.5);
+            --warning: #f59e0b;
+            --warning-bg: rgba(245, 158, 11, 0.14);
+            --warning-border: rgba(245, 158, 11, 0.5);
+            --info: #3b82f6;
+            --info-bg: rgba(59, 130, 246, 0.15);
+            --info-border: rgba(59, 130, 246, 0.5);
+
+            --radius: 12px;
+            --radius-sm: 8px;
+            --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================
+           1. TOP BAR (SECURITY MODES, CLOCK & RESET)
+           ========================================================= */
+        .topbar {
+            background: #0f172a;
+            border-bottom: 1px solid var(--border);
+            padding: 12px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .topbar-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.28));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+
+        .brand h1 { font-size: 1.12rem; font-weight: 800; color: #fff; }
+        .brand p { font-size: 0.77rem; color: var(--text-muted); }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mode-group {
+            display: flex;
+            flex-wrap: wrap;
+            background: var(--bg-app);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            gap: 4px;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 600;
+            border-radius: var(--radius-sm);
+            padding: 7px 11px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: var(--text-muted);
+            background: transparent;
+        }
+
+        .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+        .btn-mode-vuln.active { background: #dc2626; color: #fff; box-shadow: 0 2px 10px rgba(220, 38, 38, 0.35); }
+        .btn-mode-ts.active { background: #d97706; color: #fff; box-shadow: 0 2px 10px rgba(217, 119, 6, 0.35); }
+        .btn-mode-safe.active { background: #059669; color: #fff; box-shadow: 0 2px 10px rgba(5, 150, 105, 0.35); }
+
+        .clock-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 6px 10px;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--cyan);
+            font-weight: 700;
+        }
+
+        .btn-clock {
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            color: #e0f2fe;
+        }
+        .btn-clock:hover { background: rgba(56, 189, 248, 0.25); }
+
+        .btn-reset {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-reset:hover { background: #273549; border-color: #475569; }
+
+        /* Mode explanation banner */
+        .mode-banner {
+            background: #131c2e;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 8px 20px;
+            font-size: 0.81rem;
+        }
+        .mode-banner-inner {
+            max-width: 1540px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .mode-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+        }
+        .pill-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid var(--danger-border); }
+        .pill-warning { background: var(--warning-bg); color: #fcd34d; border: 1px solid var(--warning-border); }
+        .pill-success { background: var(--success-bg); color: #6ee7b7; border: 1px solid var(--success-border); }
+
+        /* =========================================================
+           2. SCENARIO TABS BAR
+           ========================================================= */
+        .container {
+            max-width: 1540px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 16px 20px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .scenario-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 8px;
+        }
+
+        .scen-btn {
+            flex: 1;
+            min-width: 210px;
+            padding: 10px 14px;
+            border-radius: 9px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.86rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .scen-btn span.sub { font-size: 0.73rem; font-weight: 500; color: var(--text-dim); }
+        .scen-btn:hover { background: rgba(255, 255, 255, 0.04); color: #fff; }
+        .scen-btn.active {
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.5);
+            color: #fff;
+        }
+        .scen-btn.active span.sub { color: #bae6fd; }
+
+        /* =========================================================
+           3. 3-COLUMN NETWORK PIPELINE
+           ========================================================= */
+        .pipeline-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+
+        @media (max-width: 1180px) {
+            .pipeline-grid { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.26);
+        }
+
+        .panel-header {
+            padding: 12px 15px;
+            background: rgba(30, 41, 59, 0.75);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .panel-header.mitm-header {
+            background: linear-gradient(90deg, rgba(127, 29, 29, 0.45), rgba(30, 41, 59, 0.8));
+            border-bottom-color: rgba(239, 68, 68, 0.35);
+        }
+
+        .panel-title { font-size: 0.92rem; font-weight: 800; color: #fff; }
+        .badge-mono {
+            font-family: var(--font-mono);
+            font-size: 0.71rem;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--cyan);
+        }
+
+        .panel-body {
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+            flex: 1;
+        }
+
+        /* Forms & buttons */
+        .field-label {
+            display: block;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 4px;
+        }
+
+        .text-input {
+            width: 100%;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 11px;
+            color: #fff;
+            font-family: var(--font-mono);
+            font-size: 0.83rem;
+            outline: none;
+        }
+        .text-input:focus { border-color: var(--cyan); }
+
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+        .btn-primary {
+            width: 100%;
+            padding: 10px 14px;
+            border-radius: 9px;
+            border: none;
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            color: #fff;
+            font-size: 0.86rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+        }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-primary:active { transform: scale(0.99); }
+
+        .btn-lock-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .btn-unlock {
+            padding: 11px 12px; border-radius: 9px; border: none;
+            background: linear-gradient(135deg, #059669, #0284c7);
+            color: #fff; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+        }
+        .btn-lock {
+            padding: 11px 12px; border-radius: 9px; border: 1px solid var(--border);
+            background: var(--bg-card); color: #e2e8f0; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+        }
+        .btn-lock:hover { background: #29384e; }
+
+        /* Packet Preview Box */
+        .packet-box {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 12px;
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            line-height: 1.6;
+            word-break: break-all;
+        }
+
+        .pkt-key { color: #94a3b8; }
+        .pkt-payload { color: #e2e8f0; font-weight: 600; }
+        .pkt-sig { color: #38bdf8; }
+        .pkt-ts { color: #fcd34d; }
+        .pkt-nonce { color: #6ee7b7; }
+        .pkt-tamper { color: #fca5a5; background: rgba(239, 68, 68, 0.2); padding: 0 4px; border-radius: 4px; }
+
+        .section-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* MitM Capture List */
+        .capture-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            max-height: 165px;
+            overflow-y: auto;
+        }
+
+        .capture-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.77rem;
+        }
+        .capture-item:hover { border-color: var(--cyan); }
+        .capture-item.selected {
+            border-color: var(--danger);
+            background: rgba(239, 68, 68, 0.12);
+        }
+
+        .age-badge {
+            font-family: var(--font-mono);
+            font-size: 0.71rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            border: 1px solid var(--success-border);
+            white-space: nowrap;
+        }
+        .age-badge.expired {
+            background: rgba(239, 68, 68, 0.16);
+            color: #fca5a5;
+            border-color: var(--danger-border);
+        }
+
+        /* Attacker Action Grid */
+        .attacker-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .btn-atk {
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: #fff;
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: center;
+        }
+        .btn-atk:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-atk-replay { background: rgba(220, 38, 38, 0.22); border-color: var(--danger-border); color: #fecaca; }
+        .btn-atk-replay:hover:not(:disabled) { background: rgba(220, 38, 38, 0.38); }
+        .btn-atk-burst { background: rgba(245, 158, 11, 0.2); border-color: var(--warning-border); color: #fde68a; }
+        .btn-atk-burst:hover:not(:disabled) { background: rgba(245, 158, 11, 0.35); }
+        .btn-atk-tamper { background: rgba(99, 102, 241, 0.2); border-color: rgba(99, 102, 241, 0.5); color: #c7d2fe; }
+        .btn-atk-tamper:hover:not(:disabled) { background: rgba(99, 102, 241, 0.35); }
+        .btn-atk-time { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+        .btn-atk-time:hover:not(:disabled) { background: rgba(56, 189, 248, 0.3); }
+
+        /* Server Status & Animations */
+        .verdict-box {
+            border-radius: 9px;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+            font-size: 0.81rem;
+            background: var(--bg-input);
+        }
+        .verdict-legit { background: var(--success-bg); border-color: var(--success-border); color: #d1fae5; }
+        .verdict-replay {
+            background: var(--danger-bg); border-color: var(--danger-border); color: #fee2e2;
+            animation: flashRed 0.7s ease-in-out 2;
+        }
+        .verdict-blocked { background: var(--info-bg); border-color: var(--info-border); color: #dbeafe; }
+
+        @keyframes flashRed {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+            50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.45); }
+        }
+
+        .balance-card {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 13px 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .balance-amount {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: #4ade80;
+            font-family: var(--font-mono);
+            transition: color 0.3s;
+        }
+        .balance-amount.drop { color: #f87171; }
+
+        .tx-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 195px;
+            overflow-y: auto;
+        }
+        .tx-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+        }
+        .tx-item.replay-tx { border-color: var(--danger-border); background: rgba(127, 29, 29, 0.22); }
+        .tag {
+            font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase;
+        }
+        .tag-ok { background: #065f46; color: #6ee7b7; }
+        .tag-bad { background: #dc2626; color: #fff; }
+
+        /* Smart Lock Visual */
+        .lock-stage {
+            background: #060b16;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+            text-align: center;
+        }
+        .lock-stage.unlocked { border-color: var(--success-border); background: rgba(16, 185, 129, 0.08); }
+        .lock-stage.pwned { border-color: var(--danger); background: rgba(239, 68, 68, 0.14); animation: flashRed 0.7s ease-in-out 2; }
+        .lock-emoji { font-size: 2.8rem; line-height: 1.1; }
+        .lock-label { font-size: 1rem; font-weight: 800; margin-top: 6px; letter-spacing: 0.04em; }
+
+        /* =========================================================
+           4. UNDER THE HOOD (3 BOTTOM TABS)
+           ========================================================= */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid var(--border);
+            padding: 0 12px;
+            gap: 4px;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 11px 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { color: #fff; }
+        .tab-btn.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+
+        .tab-content { display: none; padding: 16px; }
+        .tab-content.active { display: block; }
+
+        /* Trace Steps */
+        .trace-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+        @media (max-width: 960px) { .trace-grid { grid-template-columns: 1fr; } }
+
+        .step-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 11px 12px;
+        }
+        .step-card.pass { border-top: 3px solid var(--success); }
+        .step-card.fail { border-top: 3px solid var(--danger); background: rgba(239, 68, 68, 0.07); }
+        .step-card.skip { border-top: 3px solid var(--warning); background: rgba(245, 158, 11, 0.06); }
+        .step-card.block { border-top: 3px solid var(--info); background: rgba(59, 130, 246, 0.08); }
+
+        .step-kicker { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); }
+        .step-title { font-size: 0.84rem; font-weight: 700; color: #fff; margin-top: 3px; }
+        .step-desc { font-size: 0.77rem; color: var(--text-muted); margin-top: 4px; }
+
+        /* Tables */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.79rem;
+        }
+        .data-table th, .data-table td {
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+        }
+        .data-table th {
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            background: rgba(30, 41, 59, 0.7);
+        }
+
+        .didactic-box {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 9px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            font-size: 0.81rem;
+            color: #e0f2fe;
+        }
+
+        /* Code Comparison */
+        .lang-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .lang-btn {
+            padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border);
+            background: var(--bg-card); color: var(--text-muted); font-size: 0.78rem; font-weight: 700; cursor: pointer;
+        }
+        .lang-btn.active { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+
+        .code-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 960px) { .code-grid { grid-template-columns: 1fr; } }
+
+        .code-card {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .code-head {
+            padding: 8px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .code-pre {
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            line-height: 1.55;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        .c-bad { color: #fca5a5; }
+        .c-good { color: #6ee7b7; }
+
+        .toast {
+            position: fixed; bottom: 18px; right: 18px;
+            background: #1e293b; color: #fff; border: 1px solid var(--cyan);
+            padding: 9px 15px; border-radius: 9px; font-size: 0.82rem; font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45); z-index: 50;
+            opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s ease;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <!-- 1. TOP BAR -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">🔁</div>
+                <div>
+                    <h1>🔁 Replay Attack Security Lab</h1>
+                    <p>Intercepting and resending valid messages — Website &amp; Network Security</p>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="mode-group" role="group" aria-label="Security Mode">
+                    <button id="btn-mode-vulnerable" class="btn btn-mode-vuln active" onclick="setMode('vulnerable')">
+                        1. Vulnerable (No Replay Protection)
+                    </button>
+                    <button id="btn-mode-timestamp" class="btn btn-mode-ts" onclick="setMode('timestamp')">
+                        2. Partial Fix (Timestamp Only ±30s)
+                    </button>
+                    <button id="btn-mode-safe" class="btn btn-mode-safe" onclick="setMode('safe')">
+                        3. Secure (Timestamp + Nonce / Challenge / Rolling Code)
+                    </button>
+                </div>
+
+                <div class="clock-pill" title="Virtual server and network clock">
+                    🕒 <span id="virtual-clock-display">00:00:00</span>
+                </div>
+                <button class="btn btn-clock" onclick="advanceClock(45)">⏩ Clock +45s</button>
+                <button class="btn btn-reset" onclick="resetLab()">🔄 Reset Lab</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ACTIVE MODE EXPLANATION BANNER -->
+    <div class="mode-banner">
+        <div class="mode-banner-inner">
+            <div id="mode-description"></div>
+            <div id="mode-pill" class="mode-pill pill-danger">REPLAY: UNLIMITED</div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTAINER -->
+    <div class="container">
+
+        <!-- 2. 3 SCENARIO TABS -->
+        <nav class="scenario-bar" role="tablist">
+            <button id="scen-btn-bank" class="scen-btn active" onclick="switchScenario('bank')">
+                <span>🏦 Bank API (HMAC Replay)</span>
+                <span class="sub">Valid HMAC-SHA256 prevents tampering, but NOT replay</span>
+            </button>
+            <button id="scen-btn-login" class="scen-btn" onclick="switchScenario('login')">
+                <span>🔐 Login Hash (Pass-the-Hash Replay)</span>
+                <span class="sub">Client-side hash without a one-time Server Challenge is reusable</span>
+            </button>
+            <button id="scen-btn-iot" class="scen-btn" onclick="switchScenario('iot')">
+                <span>🚗 Smart Lock / Car Key Fob (RF Replay)</span>
+                <span class="sub">433 MHz RF frame with static code vs. Rolling Code Counter</span>
+            </button>
+        </nav>
+
+        <!-- 3. VISUAL 3-COLUMN NETWORK PIPELINE -->
+        <main class="pipeline-grid">
+
+            <!-- LEFT COLUMN: CLIENT (VICTIM) -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">👤 Client (Victim)</div>
+                    <span id="client-identity" class="badge-mono">John Smith</span>
+                </div>
+                <div class="panel-body">
+                    <!-- Bank Form -->
+                    <div id="client-bank">
+                        <div class="form-row" style="margin-bottom:10px;">
+                            <div>
+                                <label class="field-label" for="bank-to">Recipient</label>
+                                <input id="bank-to" class="text-input" type="text" value="Corner Bakery" oninput="renderClientPreview()">
+                            </div>
+                            <div>
+                                <label class="field-label" for="bank-amount">Amount (€)</label>
+                                <input id="bank-amount" class="text-input" type="number" min="1" max="2500" value="250" oninput="renderClientPreview()">
+                            </div>
+                        </div>
+                        <button class="btn-primary" onclick="sendClientPacket()">📤 Send Legitimate Transfer</button>
+                    </div>
+
+                    <!-- Login Form -->
+                    <div id="client-login" style="display:none;">
+                        <div class="form-row" style="margin-bottom:10px;">
+                            <div>
+                                <label class="field-label" for="login-user">Username</label>
+                                <input id="login-user" class="text-input" type="text" value="john.smith" oninput="renderClientPreview()">
+                            </div>
+                            <div>
+                                <label class="field-label" for="login-pass">Password (hashed locally)</label>
+                                <input id="login-pass" class="text-input" type="password" value="Secret123!" oninput="renderClientPreview()">
+                            </div>
+                        </div>
+                        <div id="challenge-info-box" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--success-bg);border:1px solid var(--success-border);font-size:0.77rem;">
+                            <strong>One-Time Server Challenge:</strong> <code id="current-challenge-val" style="font-family:var(--font-mono);color:#6ee7b7;"></code>
+                        </div>
+                        <button class="btn-primary" onclick="sendClientPacket()">🔐 Log In (Send Hash / Response)</button>
+                    </div>
+
+                    <!-- IoT Smart Lock Form -->
+                    <div id="client-iot" style="display:none;">
+                        <p style="font-size:0.79rem;color:var(--text-muted);margin-bottom:10px;">
+                            Remote key fob (433 MHz RF transmitter, Device ID: <code>KEY-0x4F9A</code>). Click to transmit an RF signal:
+                        </p>
+                        <div class="btn-lock-row">
+                            <button class="btn-unlock" onclick="sendClientPacket('UNLOCK')">🔓 Unlock Car / Door</button>
+                            <button class="btn-lock" onclick="sendClientPacket('LOCK')">🔒 Lock</button>
+                        </div>
+                    </div>
+
+                    <!-- Live preview of what the client sends -->
+                    <div>
+                        <div class="section-label">
+                            <span>Outgoing Packet (Preview)</span>
+                            <span style="font-weight:500;text-transform:none;">With active protection</span>
+                        </div>
+                        <div id="client-packet-preview" class="packet-box"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- MIDDLE COLUMN: ATTACKER (MITM / NETWORK SNIFFER) -->
+            <section class="panel">
+                <div class="panel-header mitm-header">
+                    <div class="panel-title">🕵️ Attacker (MitM / Network Sniffer)</div>
+                    <span id="capture-count-badge" class="badge-mono" style="color:#fca5a5;">0 captured</span>
+                </div>
+                <div class="panel-body">
+                    <div>
+                        <div class="section-label">
+                            <span>Captured Packets (Capture Buffer)</span>
+                            <span style="font-weight:500;text-transform:none;">Click to select</span>
+                        </div>
+                        <div id="capture-list" class="capture-list">
+                            <div style="font-size:0.78rem;color:var(--text-dim);padding:10px;text-align:center;border:1px dashed var(--border);border-radius:8px;">
+                                No packets captured yet. Have the Client on the left perform a legitimate action first.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="section-label">
+                            <span>Selected Raw Packet (Color-Coded)</span>
+                        </div>
+                        <div id="selected-packet-view" class="packet-box" style="color:var(--text-dim);">
+                            Select a captured packet above to inspect or replay it.
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="section-label"><span>Attacker Actions on Selected Packet</span></div>
+                        <div class="attacker-actions">
+                            <button id="btn-atk-replay1" class="btn-atk btn-atk-replay" onclick="attackReplay(1)" disabled>
+                                🔁 Replay 1x (Unmodified)
+                            </button>
+                            <button id="btn-atk-burst" class="btn-atk btn-atk-burst" onclick="attackBurst()" disabled>
+                                ⚡ Burst Replay (3x rapid)
+                            </button>
+                            <button id="btn-atk-tamper" class="btn-atk btn-atk-tamper" onclick="attackTamper()" disabled>
+                                ✏️ Tamper Payload
+                            </button>
+                            <button id="btn-atk-time" class="btn-atk btn-atk-time" onclick="advanceClock(45)">
+                                ⏩ Advance Time +45s
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: SERVER / RECEIVER -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">🖥️ Server / Receiver</div>
+                    <span id="server-endpoint-badge" class="badge-mono">POST /api/transfer</span>
+                </div>
+                <div class="panel-body">
+                    <!-- Immediate result of latest request -->
+                    <div id="server-verdict" class="verdict-box">
+                        Waiting for incoming network traffic...
+                    </div>
+
+                    <!-- Bank Server View -->
+                    <div id="server-bank">
+                        <div class="balance-card" style="margin-bottom:10px;">
+                            <div>
+                                <div style="font-size:0.73rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Current Balance (John Smith)</div>
+                                <div id="bank-balance" class="balance-amount">€ 2,500</div>
+                            </div>
+                            <span class="badge-mono">NL99 BANK 0123</span>
+                        </div>
+                        <div class="section-label"><span>Transaction History</span></div>
+                        <div id="bank-tx-list" class="tx-list">
+                            <div style="font-size:0.77rem;color:var(--text-dim);">No transactions executed yet.</div>
+                        </div>
+                    </div>
+
+                    <!-- Login Server View -->
+                    <div id="server-login" style="display:none;">
+                        <div class="section-label"><span>Active Server Sessions</span></div>
+                        <div id="login-session-list" class="tx-list">
+                            <div style="font-size:0.77rem;color:var(--text-dim);">No active sessions yet.</div>
+                        </div>
+                    </div>
+
+                    <!-- IoT Smart Lock View -->
+                    <div id="server-iot" style="display:none;">
+                        <div id="iot-lock-stage" class="lock-stage">
+                            <div id="iot-lock-emoji" class="lock-emoji">🔒</div>
+                            <div id="iot-lock-label" class="lock-label" style="color:#94a3b8;">LOCKED</div>
+                            <div id="iot-lock-sub" style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;">
+                                Last accepted Rolling Counter: <strong id="iot-counter-val" style="color:var(--cyan);">#0</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- 4. UNDER THE HOOD (3 BOTTOM TABS) -->
+        <section class="panel">
+            <div class="tabs-bar" role="tablist">
+                <button id="tab-btn-trace" class="tab-btn active" onclick="switchBottomTab('trace')">
+                    🔍 Execution Trace &amp; Validation Steps
+                </button>
+                <button id="tab-btn-cache" class="tab-btn" onclick="switchBottomTab('cache')">
+                    🗄️ Server Nonce Cache &amp; Replay Store
+                </button>
+                <button id="tab-btn-code" class="tab-btn" onclick="switchBottomTab('code')">
+                    🛡️ Secure Code (OWASP)
+                </button>
+            </div>
+
+            <!-- TAB A: EXECUTION TRACE -->
+            <div id="tab-trace" class="tab-content active">
+                <div id="trace-steps-grid" class="trace-grid">
+                    <div class="step-card">
+                        <div class="step-kicker">Step 1</div>
+                        <div class="step-title">Integrity / Signature</div>
+                        <div class="step-desc">Waiting for first request...</div>
+                    </div>
+                    <div class="step-card">
+                        <div class="step-kicker">Step 2</div>
+                        <div class="step-title">Time Window (±30s)</div>
+                        <div class="step-desc">Waiting for first request...</div>
+                    </div>
+                    <div class="step-card">
+                        <div class="step-kicker">Step 3</div>
+                        <div class="step-title">One-Time Use (Nonce / Counter)</div>
+                        <div class="step-desc">Waiting for first request...</div>
+                    </div>
+                    <div class="step-card">
+                        <div class="step-kicker">Step 4</div>
+                        <div class="step-title">Final Verdict</div>
+                        <div class="step-desc">Waiting for first request...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB B: NONCE CACHE & REPLAY STORE -->
+            <div id="tab-cache" class="tab-content">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));gap:14px;">
+                    <div>
+                        <div class="section-label"><span>Used Nonces (Bank API, TTL 30s)</span></div>
+                        <table class="data-table">
+                            <thead><tr><th>Nonce</th><th>Stored At</th><th>Status / TTL</th></tr></thead>
+                            <tbody id="nonce-table-body">
+                                <tr><td colspan="3" style="color:var(--text-dim);">No nonces stored yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <div class="section-label"><span>Server Challenges (Login) &amp; Rolling Counter (IoT)</span></div>
+                        <table class="data-table">
+                            <thead><tr><th>Type / Value</th><th>Status</th></tr></thead>
+                            <tbody id="challenge-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="didactic-box">
+                    <strong>💡 Why should you always combine Timestamp + Nonce?</strong><br>
+                    Without a <strong>Timestamp</strong>, the server would have to store every used nonce forever, causing the database to grow indefinitely. Without a <strong>Nonce</strong>, an attacker can still rapidly replay a packet within the allowed time window (e.g., 30 seconds) (<em>Within-Window Burst Replay</em>). By combining both, the server only needs to retain nonces for 30 seconds (TTL = 30s), blocking both rapid and delayed replays 100%.
+                </div>
+            </div>
+
+            <!-- TAB C: SECURE CODE (OWASP) -->
+            <div id="tab-code" class="tab-content">
+                <div class="lang-tabs">
+                    <button id="lang-btn-python" class="lang-btn active" onclick="switchCodeLang('python')">Python</button>
+                    <button id="lang-btn-node" class="lang-btn" onclick="switchCodeLang('node')">Node.js</button>
+                    <button id="lang-btn-php" class="lang-btn" onclick="switchCodeLang('php')">PHP</button>
+                    <button id="lang-btn-java" class="lang-btn" onclick="switchCodeLang('java')">Java</button>
+                </div>
+                <div id="code-grid" class="code-grid"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           1. CRYPTO SIMULATION (DETERMINISTIC HMAC-SHA256 / HASH)
+           Runs 100% synchronously with zero HTTPS/CDN dependencies
+           ========================================================= */
+        const HMAC_SECRET = "SUPER_SECRET_BANK_KEY_2026";
+        const IOT_SECRET  = "AES128_KEYFOB_SECRET_433MHZ";
+
+        function pseudoSha256(str) {
+            // Deterministic 64-char hex digest (two independent 128-bit rounds)
+            let h1 = 0x6a09e667, h2 = 0xbb67ae85, h3 = 0x3c6ef372, h4 = 0xa54ff53a;
+            let h5 = 0x510e527f, h6 = 0x9b05688c, h7 = 0x1f83d9ab, h8 = 0x5be0cd19;
+            for (let i = 0; i < str.length; i++) {
+                const c = str.charCodeAt(i);
+                h1 = Math.imul(h1 ^ c, 2654435761) >>> 0;
+                h2 = Math.imul(h2 ^ (c + i), 2246822519) >>> 0;
+                h3 = Math.imul(h3 ^ (c * 31), 3266489917) >>> 0;
+                h4 = Math.imul(h4 ^ (c + 17), 668265263) >>> 0;
+                h5 = Math.imul(h5 ^ h1, 374761393) >>> 0;
+                h6 = Math.imul(h6 ^ h2, 2654435761) >>> 0;
+                h7 = Math.imul(h7 ^ h3, 2246822519) >>> 0;
+                h8 = Math.imul(h8 ^ h4, 3266489917) >>> 0;
+            }
+            return [h1, h2, h3, h4, h5, h6, h7, h8]
+                .map(x => x.toString(16).padStart(8, "0"))
+                .join("");
+        }
+
+        function computeHmac(message, secret) {
+            return pseudoSha256(secret + "::" + message + "::" + secret).slice(0, 32);
+        }
+
+        function randomHex(len) {
+            const chars = "0123456789abcdef";
+            let out = "";
+            for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * 16)];
+            return out;
+        }
+
+        /* =========================================================
+           2. OWASP CODE EXAMPLES
+           ========================================================= */
+        const CODE_EXAMPLES = {
+            python: {
+                bad: `# VULNERABLE: HMAC check only, no timestamp or nonce
+import hmac, hashlib
+
+def transfer(payload, sig):
+    expected = hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return 403, "Invalid Signature"
+    # An intercepted packet can be resent indefinitely!
+    execute_bank_transfer(payload)
+    return 200, "OK"`,
+                good: `# SECURE: HMAC + Timestamp (±30s) + Server-Side Nonce Cache (Redis)
+import hmac, hashlib, time
+
+def transfer(payload, ts, nonce, sig):
+    # 1. Verify time window (max 30 seconds old)
+    if abs(time.time() - int(ts)) > 30:
+        return 403, "Request Expired"
+    # 2. Verify HMAC over payload + timestamp + nonce
+    msg = f"{payload}|{ts}|{nonce}".encode()
+    expected = hmac.new(SECRET, msg, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return 403, "Invalid Signature"
+    # 3. One-time use: SET NX EX 30 in Redis
+    if not redis.set(f"nonce:{nonce}", "1", nx=True, ex=30):
+        return 403, "Replay Detected (Nonce already used)"
+    execute_bank_transfer(payload)
+    return 200, "OK"`
+            },
+            node: {
+                bad: `// VULNERABLE: HMAC verification only, without replay protection
+app.post("/api/transfer", (req, res) => {
+  const { payload, signature } = req.body;
+  const expected = crypto.createHmac("sha256", SECRET).update(payload).digest("hex");
+  if (signature !== expected) return res.status(403).send("Invalid Signature");
+  // Intercepted request can be replayed 100 times!
+  processTransfer(payload);
+  res.send("OK");
+});`,
+                good: `// SECURE: HMAC + Timestamp (±30s) + Nonce Cache (TTL 30s)
+app.post("/api/transfer", async (req, res) => {
+  const { payload, timestamp, nonce, signature } = req.body;
+  if (Math.abs(Date.now() / 1000 - timestamp) > 30) {
+    return res.status(403).send("Timestamp expired");
+  }
+  const msg = \`\${payload}|\${timestamp}|\${nonce}\`;
+  const expected = crypto.createHmac("sha256", SECRET).update(msg).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+    return res.status(403).send("Invalid HMAC");
+  }
+  const inserted = await redis.set(\`nonce:\${nonce}\`, "1", "EX", 30, "NX");
+  if (!inserted) return res.status(403).send("Replay detected!");
+  processTransfer(payload);
+  res.send("OK");
+});`
+            },
+            php: {
+                bad: `<?php
+// VULNERABLE: Static password hash without a Server Challenge
+$user = $_POST['user'];
+$hash = $_POST['password_hash'];
+if (hash_equals($dbHash[$user], $hash)) {
+    // Pass-the-Hash Replay: attacker does not need to know the password!
+    $_SESSION['user'] = $user;
+}
+?>`,
+                good: `<?php
+// SECURE: One-Time Server Challenge-Response (CSRF/Replay-proof)
+$challenge = $_SESSION['login_challenge'] ?? null;
+unset($_SESSION['login_challenge']); // Invalidate immediately after single use!
+
+if (!$challenge || (time() - $_SESSION['challenge_ts']) > 30) {
+    http_response_code(403); exit("Challenge expired");
+}
+$expected = hash_hmac('sha256', $dbHash[$user], $challenge);
+if (!hash_equals($expected, $_POST['response'])) {
+    http_response_code(403); exit("Invalid response");
+}
+$_SESSION['user'] = $user;
+?>`
+            },
+            java: {
+                bad: `// VULNERABLE: Checks signature only, stores no nonce
+public Response transfer(String payload, String sig) {
+    if (!verifyHmac(payload, sig)) {
+        return Response.status(403).build();
+    }
+    bankService.transfer(payload); // Vulnerable to Replay!
+    return Response.ok().build();
+}`,
+                good: `// SECURE: Timestamp window + Nonce Cache + HMAC over all fields
+public Response transfer(String payload, long ts, String nonce, String sig) {
+    long now = Instant.now().getEpochSecond();
+    if (Math.abs(now - ts) > 30) {
+        return Response.status(403).entity("Expired").build();
+    }
+    if (!verifyHmac(payload + "|" + ts + "|" + nonce, sig)) {
+        return Response.status(403).entity("Invalid HMAC").build();
+    }
+    if (!nonceCache.putIfAbsentWithTtl(nonce, 30)) {
+        return Response.status(403).entity("Replay Detected").build();
+    }
+    bankService.transfer(payload);
+    return Response.ok().build();
+}`
+            }
+        };
+
+        /* =========================================================
+           3. APPLICATION STATE
+           ========================================================= */
+        const state = {
+            mode: "vulnerable",        // 'vulnerable' | 'timestamp' | 'safe'
+            scenario: "bank",          // 'bank' | 'login' | 'iot'
+            codeLang: "python",
+            clockOffsetSec: 0,         // Virtual time offset (+45s button)
+            bankBalance: 2500,
+            bankTx: [],
+            loginSessions: [],
+            iotLocked: true,
+            iotPwned: false,
+            iotClientCounter: 0,       // Counter on the car key fob
+            iotServerCounter: 0,       // Last accepted counter on the car
+            activeChallenge: "ch_" + randomHex(8),
+            activeChallengeTs: 0,
+            usedChallenges: [],
+            nonceCache: [],            // { nonce, savedAtSec }
+            captures: [],              // Captured packets in MitM buffer
+            selectedCaptureId: null
+        };
+
+        function getVirtualNowSec() {
+            return Math.floor(Date.now() / 1000) + state.clockOffsetSec;
+        }
+
+        function formatClock(sec) {
+            const d = new Date(sec * 1000);
+            return d.toTimeString().slice(0, 8);
+        }
+
+        /* =========================================================
+           4. INITIALIZATION & UI CONTROLS
+           ========================================================= */
+        function init() {
+            state.activeChallengeTs = getVirtualNowSec();
+            setMode("vulnerable");
+            switchScenario("bank");
+            renderCodeCompare();
+            renderCacheTab();
+            updateClockTick();
+            setInterval(updateClockTick, 1000);
+        }
+
+        function updateClockTick() {
+            const now = getVirtualNowSec();
+            document.getElementById("virtual-clock-display").textContent = formatClock(now);
+            renderCaptureList();
+            renderCacheTab();
+        }
+
+        function advanceClock(seconds) {
+            state.clockOffsetSec += seconds;
+            updateClockTick();
+            showToast(`⏩ Virtual clock advanced +${seconds} seconds!`);
+        }
+
+        function setMode(mode) {
+            state.mode = mode;
+            ["vulnerable", "timestamp", "safe"].forEach(m => {
+                document.getElementById("btn-mode-" + m).classList.toggle("active", m === mode);
+            });
+
+            const desc = document.getElementById("mode-description");
+            const pill = document.getElementById("mode-pill");
+
+            if (mode === "vulnerable") {
+                desc.innerHTML = "<strong>Mode 1 (Vulnerable):</strong> Only HMAC / static hash / fixed RF code. No timestamp and no nonce or counter. Captured packets can be replayed indefinitely.";
+                pill.className = "mode-pill pill-danger";
+                pill.textContent = "REPLAY: UNLIMITED";
+            } else if (mode === "timestamp") {
+                desc.innerHTML = "<strong>Mode 2 (Partial Fix — Timestamp Only ±30s):</strong> Old packets (&gt;30s) are rejected, but a rapid <em>Within-Window Replay</em> (e.g., Burst Replay) within 30s still succeeds!";
+                pill.className = "mode-pill pill-warning";
+                pill.textContent = "PARTIAL FIX: ±30s WINDOW";
+            } else {
+                desc.innerHTML = "<strong>Mode 3 (OWASP Secure):</strong> Full replay protection: <code>HMAC + Timestamp + Nonce Cache</code> (Bank), <code>One-Time Challenge-Response</code> (Login), and <code>Rolling Code Counter</code> (Smart Lock).";
+                pill.className = "mode-pill pill-success";
+                pill.textContent = "OWASP SECURE: 100% PROTECTED";
+            }
+
+            if (mode === "safe" && state.scenario === "login") {
+                issueNewChallenge();
+            }
+            updateChallengeBox();
+            renderClientPreview();
+        }
+
+        function switchScenario(scen) {
+            state.scenario = scen;
+            ["bank", "login", "iot"].forEach(s => {
+                document.getElementById("scen-btn-" + s).classList.toggle("active", s === scen);
+                document.getElementById("client-" + s).style.display = s === scen ? "block" : "none";
+                document.getElementById("server-" + s).style.display = s === scen ? "block" : "none";
+            });
+
+            document.getElementById("client-identity").textContent =
+                scen === "bank" ? "John Smith (Bank App)" : scen === "login" ? "John Smith (Browser)" : "Owner (433 MHz Key Fob)";
+            document.getElementById("server-endpoint-badge").textContent =
+                scen === "bank" ? "POST /api/transfer" : scen === "login" ? "POST /api/login" : "433 MHz RF Receiver";
+
+            updateChallengeBox();
+            renderClientPreview();
+            renderCaptureList();
+            renderSelectedPacket();
+        }
+
+        function switchBottomTab(tab) {
+            ["trace", "cache", "code"].forEach(t => {
+                document.getElementById("tab-btn-" + t).classList.toggle("active", t === tab);
+                document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+            });
+        }
+
+        function switchCodeLang(lang) {
+            state.codeLang = lang;
+            ["python", "node", "php", "java"].forEach(l => {
+                document.getElementById("lang-btn-" + l).classList.toggle("active", l === lang);
+            });
+            renderCodeCompare();
+        }
+
+        function issueNewChallenge() {
+            state.activeChallenge = "ch_" + randomHex(8);
+            state.activeChallengeTs = getVirtualNowSec();
+            updateChallengeBox();
+            renderCacheTab();
+        }
+
+        function updateChallengeBox() {
+            const box = document.getElementById("challenge-info-box");
+            const show = state.scenario === "login" && state.mode === "safe";
+            box.style.display = show ? "block" : "none";
+            if (show) {
+                document.getElementById("current-challenge-val").textContent = state.activeChallenge;
+            }
+        }
+
+        function resetLab() {
+            state.clockOffsetSec = 0;
+            state.bankBalance = 2500;
+            state.bankTx = [];
+            state.loginSessions = [];
+            state.iotLocked = true;
+            state.iotPwned = false;
+            state.iotClientCounter = 0;
+            state.iotServerCounter = 0;
+            state.nonceCache = [];
+            state.usedChallenges = [];
+            state.captures = [];
+            state.selectedCaptureId = null;
+            issueNewChallenge();
+            setMode("vulnerable");
+            switchScenario("bank");
+            renderBankServer();
+            renderLoginServer();
+            renderIotServer();
+            renderCaptureList();
+            renderSelectedPacket();
+            renderCacheTab();
+            document.getElementById("server-verdict").className = "verdict-box";
+            document.getElementById("server-verdict").textContent = "Lab has been reset. Waiting for incoming network traffic...";
+            showToast("🔄 Replay Attack Lab has been fully reset.");
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.classList.add("show");
+            setTimeout(() => el.classList.remove("show"), 2500);
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        /* =========================================================
+           5. PACKET CONSTRUCTION (CLIENT) & PREVIEW
+           ========================================================= */
+        function buildPacket(scen, iotCmd = "UNLOCK", isPreview = false) {
+            const now = getVirtualNowSec();
+            const mode = state.mode;
+
+            if (scen === "bank") {
+                const to = document.getElementById("bank-to").value.trim() || "Corner Bakery";
+                const amount = Math.max(1, parseInt(document.getElementById("bank-amount").value, 10) || 250);
+                const payload = { from: "John Smith", to, amount };
+                const ts = mode !== "vulnerable" ? now : null;
+                const nonce = mode === "safe" ? (isPreview ? "n_<random>" : "n_" + randomHex(8)) : null;
+                const sigInput = `${payload.from}|${payload.to}|${payload.amount}|${ts ?? ""}|${nonce ?? ""}`;
+                const hmac = computeHmac(sigInput, HMAC_SECRET);
+                return { scenario: "bank", modeAtSend: mode, capturedAt: now, payload, ts, nonce, sig: hmac };
+            }
+
+            if (scen === "login") {
+                const user = document.getElementById("login-user").value.trim() || "john.smith";
+                const pass = document.getElementById("login-pass").value || "Secret123!";
+                const passHash = pseudoSha256(user + ":" + pass).slice(0, 32);
+                const ts = mode !== "vulnerable" ? now : null;
+                const challenge = mode === "safe" ? state.activeChallenge : null;
+                const responseHash = mode === "safe"
+                    ? computeHmac(passHash + "|" + ts, challenge)
+                    : (mode === "timestamp" ? computeHmac(passHash + "|" + ts, "LOGIN_KEY") : passHash);
+                return {
+                    scenario: "login",
+                    modeAtSend: mode,
+                    capturedAt: now,
+                    payload: { user },
+                    ts,
+                    challenge,
+                    sig: responseHash,
+                    expectedPassHash: passHash
+                };
+            }
+
+            // Scenario 3: IoT Smart Lock
+            const nextCounter = mode === "safe" ? (isPreview ? state.iotClientCounter + 1 : ++state.iotClientCounter) : null;
+            const ts = mode === "timestamp" ? now : null;
+            const payload = { deviceId: "KEY-0x4F9A", command: iotCmd };
+            const sigInput = `${payload.deviceId}|${payload.command}|${ts ?? ""}|${nextCounter ?? ""}`;
+            const encCode = computeHmac(sigInput, IOT_SECRET);
+            return { scenario: "iot", modeAtSend: mode, capturedAt: now, payload, ts, counter: nextCounter, sig: encCode };
+        }
+
+        function formatPacketHtml(pkt, tampered = false) {
+            const lines = [];
+            lines.push(`<span class="pkt-key">{</span>`);
+            if (pkt.scenario === "bank") {
+                lines.push(`  <span class="pkt-key">"payload":</span> <span class="${tampered ? 'pkt-tamper' : 'pkt-payload'}">{ "to": "${esc(pkt.payload.to)}", "amount": ${pkt.payload.amount} }</span>,`);
+            } else if (pkt.scenario === "login") {
+                lines.push(`  <span class="pkt-key">"user":</span> <span class="${tampered ? 'pkt-tamper' : 'pkt-payload'}">"${esc(pkt.payload.user)}"</span>,`);
+            } else {
+                lines.push(`  <span class="pkt-key">"rf_frame":</span> <span class="${tampered ? 'pkt-tamper' : 'pkt-payload'}">{ "device": "${pkt.payload.deviceId}", "cmd": "${pkt.payload.command}" }</span>,`);
+            }
+
+            if (pkt.ts !== null && pkt.ts !== undefined) {
+                lines.push(`  <span class="pkt-key">"timestamp":</span> <span class="pkt-ts">${pkt.ts} (${formatClock(pkt.ts)})</span>,`);
+            }
+            if (pkt.nonce) {
+                lines.push(`  <span class="pkt-key">"nonce":</span> <span class="pkt-nonce">"${esc(pkt.nonce)}"</span>,`);
+            }
+            if (pkt.challenge) {
+                lines.push(`  <span class="pkt-key">"challenge":</span> <span class="pkt-nonce">"${esc(pkt.challenge)}"</span>,`);
+            }
+            if (pkt.counter !== null && pkt.counter !== undefined) {
+                lines.push(`  <span class="pkt-key">"rolling_counter":</span> <span class="pkt-nonce">#${pkt.counter}</span>,`);
+            }
+
+            const sigLabel = pkt.scenario === "bank" ? "hmac_sha256" : pkt.scenario === "login" ? "auth_hash" : "rf_mac";
+            lines.push(`  <span class="pkt-key">"${sigLabel}":</span> <span class="pkt-sig">"${esc(pkt.sig)}"</span>`);
+            lines.push(`<span class="pkt-key">}</span>`);
+            return lines.join("<br>");
+        }
+
+        function renderClientPreview() {
+            const pkt = buildPacket(state.scenario, "UNLOCK", true);
+            document.getElementById("client-packet-preview").innerHTML = formatPacketHtml(pkt);
+        }
+
+        /* =========================================================
+           6. CLIENT SENDS PACKET -> MITM SNIFFER -> SERVER
+           ========================================================= */
+        function sendClientPacket(iotCmd = "UNLOCK") {
+            const pkt = buildPacket(state.scenario, iotCmd, false);
+            pkt.id = "PKT-" + (state.captures.length + 1);
+
+            // MitM Sniffer captures the packet automatically
+            state.captures.unshift(pkt);
+            state.selectedCaptureId = pkt.id;
+
+            // Server processes the legitimate packet
+            processOnServer(pkt, { isReplay: false, isTampered: false });
+
+            // For Login in Mode 3, the server issues a fresh challenge after use
+            if (state.scenario === "login" && state.mode === "safe") {
+                issueNewChallenge();
+            }
+
+            renderClientPreview();
+            renderCaptureList();
+            renderSelectedPacket();
+            renderCacheTab();
+        }
+
+        /* =========================================================
+           7. ATTACKER ACTIONS (REPLAY 1X, BURST 3X, TAMPER)
+           ========================================================= */
+        function getSelectedCapture() {
+            return state.captures.find(c => c.id === state.selectedCaptureId) || null;
+        }
+
+        function attackReplay(times = 1) {
+            const pkt = getSelectedCapture();
+            if (!pkt) return;
+            processOnServer(pkt, { isReplay: true, isTampered: false });
+            renderCacheTab();
+        }
+
+        function attackBurst() {
+            const pkt = getSelectedCapture();
+            if (!pkt) return;
+            let count = 0;
+            const iv = setInterval(() => {
+                count++;
+                processOnServer(pkt, { isReplay: true, isTampered: false, burstIdx: count });
+                renderCacheTab();
+                if (count >= 3) clearInterval(iv);
+            }, 240);
+        }
+
+        function attackTamper() {
+            const orig = getSelectedCapture();
+            if (!orig) return;
+            // Clone packet and modify payload WITHOUT knowing the valid HMAC/secret key
+            const tampered = JSON.parse(JSON.stringify(orig));
+            if (tampered.scenario === "bank") {
+                tampered.payload.amount = 5000;
+                tampered.payload.to = "Hacker_IBAN";
+            } else if (tampered.scenario === "login") {
+                tampered.payload.user = "admin";
+            } else {
+                tampered.payload.command = tampered.payload.command === "UNLOCK" ? "UNLOCK_TRUNK_HACK" : "UNLOCK";
+            }
+            document.getElementById("selected-packet-view").innerHTML = formatPacketHtml(tampered, true);
+            processOnServer(tampered, { isReplay: true, isTampered: true });
+            renderCacheTab();
+        }
+
+        /* =========================================================
+           8. SERVER VALIDATION ENGINE (4 STEPS)
+           ========================================================= */
+        function processOnServer(pkt, meta) {
+            const now = getVirtualNowSec();
+            const mode = state.mode;
+            const steps = [];
+
+            // --- STEP 1: INTEGRITY / SIGNATURE CHECK ---
+            let sigValid = false;
+            if (pkt.scenario === "bank") {
+                const expectedInput = `${pkt.payload.from}|${pkt.payload.to}|${pkt.payload.amount}|${pkt.ts ?? ""}|${pkt.nonce ?? ""}`;
+                sigValid = computeHmac(expectedInput, HMAC_SECRET) === pkt.sig;
+            } else if (pkt.scenario === "login") {
+                if (meta.isTampered) {
+                    sigValid = false;
+                } else if (pkt.modeAtSend === "safe") {
+                    sigValid = computeHmac(pkt.expectedPassHash + "|" + pkt.ts, pkt.challenge) === pkt.sig;
+                } else if (pkt.modeAtSend === "timestamp") {
+                    sigValid = computeHmac(pkt.expectedPassHash + "|" + pkt.ts, "LOGIN_KEY") === pkt.sig;
+                } else {
+                    sigValid = pkt.expectedPassHash === pkt.sig;
+                }
+            } else {
+                const expectedInput = `${pkt.payload.deviceId}|${pkt.payload.command}|${pkt.ts ?? ""}|${pkt.counter ?? ""}`;
+                sigValid = computeHmac(expectedInput, IOT_SECRET) === pkt.sig;
+            }
+
+            if (!sigValid) {
+                steps.push({ status: "fail", title: "Invalid Signature / HMAC!", desc: "The payload was modified in transit (Tampering). The cryptographic signature does not match." });
+                steps.push({ status: "skip", title: "Skipped", desc: "Request was already rejected at Step 1." });
+                steps.push({ status: "skip", title: "Skipped", desc: "Request was already rejected at Step 1." });
+                steps.push({ status: "block", title: "403 BLOCKED (Tampering)", desc: "HMAC protects against modifying data, but NOT against unmodified Replay!" });
+                showServerVerdict("blocked", "🛡️ 403 Forbidden — Invalid Signature (Tampering blocked!)", "The attacker modified the payload without knowing the secret key. HMAC blocks tampering.");
+                renderTraceSteps(steps);
+                return;
+            }
+
+            steps.push({ status: "pass", title: "Signature / HMAC Valid ✓", desc: "Integrity verified: this packet is unmodified and was genuinely created by the legitimate client." });
+
+            // --- STEP 2: TIME WINDOW CHECK (±30s) ---
+            if (mode === "vulnerable") {
+                steps.push({ status: "skip", title: "Not Checked (Vulnerable)", desc: "Server does not check timestamps. Even hours-old packets remain valid." });
+            } else if (pkt.scenario === "iot" && mode === "safe") {
+                steps.push({ status: "pass", title: "RF Rolling Code Mode", desc: "Smart Lock relies on a strictly increasing Rolling Counter instead of a clock." });
+            } else {
+                if (pkt.ts === null || pkt.ts === undefined) {
+                    steps.push({ status: "fail", title: "Timestamp Missing!", desc: "This packet was captured in Mode 1 and contains no timestamp." });
+                    steps.push({ status: "skip", title: "Skipped", desc: "Rejected at Step 2." });
+                    steps.push({ status: "block", title: "403 BLOCKED (No Timestamp)", desc: "Server requires a valid timestamp." });
+                    showServerVerdict("blocked", "🛡️ 403 Forbidden — Timestamp Missing", "Packet does not contain a timestamp.");
+                    renderTraceSteps(steps);
+                    return;
+                }
+                const age = Math.abs(now - pkt.ts);
+                if (age > 30) {
+                    steps.push({ status: "fail", title: `Packet Expired (${age}s > 30s)`, desc: `The packet age exceeds the maximum allowed time window of 30 seconds.` });
+                    steps.push({ status: "skip", title: "Skipped", desc: "Rejected at Step 2." });
+                    steps.push({ status: "block", title: "403 BLOCKED (Expired Timestamp)", desc: "Old replay attack successfully stopped by the 30s time window." });
+                    showServerVerdict("blocked", `🛡️ 403 Forbidden — Timestamp Expired (${age}s old)`, "The packet is older than 30 seconds and has been rejected.");
+                    renderTraceSteps(steps);
+                    return;
+                }
+                steps.push({ status: "pass", title: `Within Time Window (${age}s ≤ 30s) ✓`, desc: mode === "timestamp" ? "Watch out: within 30s a rapid replay in Mode 2 is still possible!" : "Packet is fresh enough; proceeding to one-time-use verification." });
+            }
+
+            // --- STEP 3: ONE-TIME USE CHECK (NONCE / CHALLENGE / ROLLING COUNTER) ---
+            if (mode !== "safe") {
+                steps.push({ status: "skip", title: "No Nonce / Counter Check", desc: mode === "vulnerable" ? "No replay protection is active." : "Mode 2 (Partial Fix) does not track used nonces!" });
+            } else {
+                if (pkt.scenario === "bank") {
+                    if (!pkt.nonce) {
+                        steps.push({ status: "fail", title: "Nonce Missing!", desc: "Server requires a unique nonce." });
+                        steps.push({ status: "block", title: "403 BLOCKED", desc: "No nonce present in packet." });
+                        showServerVerdict("blocked", "🛡️ 403 Forbidden — Nonce Missing", "Packet without a nonce is rejected.");
+                        renderTraceSteps(steps);
+                        return;
+                    }
+                    const alreadyUsed = state.nonceCache.some(n => n.nonce === pkt.nonce);
+                    if (alreadyUsed) {
+                        steps.push({ status: "fail", title: `Nonce '${pkt.nonce}' Already Used!`, desc: "This nonce is already in the Server Nonce Cache. This is a Replay attack!" });
+                        steps.push({ status: "block", title: "403 BLOCKED (Replay Detected)", desc: "Nonce Cache stopped the attack even within the 30s time window!" });
+                        showServerVerdict("blocked", `🛡️ 403 Forbidden — Replay Blocked (Nonce '${pkt.nonce}' already used)`, "The server recognized this one-time nonce in the cache and rejected the request.");
+                        renderTraceSteps(steps);
+                        return;
+                    }
+                    state.nonceCache.unshift({ nonce: pkt.nonce, savedAtSec: now });
+                    steps.push({ status: "pass", title: `Unique Nonce '${pkt.nonce}' ✓`, desc: "Nonce is new and immediately stored in the Server Nonce Cache (TTL 30s)." });
+                } else if (pkt.scenario === "login") {
+                    if (!pkt.challenge || pkt.challenge !== state.activeChallenge) {
+                        steps.push({ status: "fail", title: "Challenge Invalid or Already Used!", desc: `Challenge '${pkt.challenge || "none"}' does not match the active one-time server challenge.` });
+                        steps.push({ status: "block", title: "403 BLOCKED (Challenge Replay)", desc: "Pass-the-Hash Replay fails because every login requires a fresh one-time challenge." });
+                        showServerVerdict("blocked", "🛡️ 403 Forbidden — Challenge Already Used!", "The one-time server challenge has already been consumed and cannot be replayed.");
+                        renderTraceSteps(steps);
+                        return;
+                    }
+                    state.usedChallenges.unshift({ challenge: pkt.challenge, time: formatClock(now) });
+                    steps.push({ status: "pass", title: `Challenge '${pkt.challenge}' Valid ✓`, desc: "One-time challenge verified and immediately invalidated." });
+                } else {
+                    // IoT Rolling Counter
+                    if (pkt.counter === null || pkt.counter === undefined || pkt.counter <= state.iotServerCounter) {
+                        steps.push({ status: "fail", title: `Rolling Counter #${pkt.counter ?? 0} ≤ #${state.iotServerCounter}!`, desc: "The counter is not greater than the last accepted value. RF Replay detected!" });
+                        steps.push({ status: "block", title: "BLOCKED (Rolling Code Replay)", desc: "The receiver ignores the old RF signal; the door stays securely locked." });
+                        showServerVerdict("blocked", `🛡️ RF Replay Blocked — Counter #${pkt.counter ?? 0} already used!`, `Receiver expects a counter greater than #${state.iotServerCounter}.`);
+                        renderTraceSteps(steps);
+                        return;
+                    }
+                    state.iotServerCounter = pkt.counter;
+                    steps.push({ status: "pass", title: `Rolling Counter #${pkt.counter} > #${pkt.counter - 1} ✓`, desc: `Counter accepted and updated to #${pkt.counter}. Old codes will never work again.` });
+                }
+            }
+
+            // --- STEP 4: EXECUTE ON TARGET ---
+            const timeStr = formatClock(now);
+            if (pkt.scenario === "bank") {
+                state.bankBalance = Math.max(0, state.bankBalance - pkt.payload.amount);
+                state.bankTx.unshift({
+                    time: timeStr,
+                    to: pkt.payload.to,
+                    amount: pkt.payload.amount,
+                    isReplay: meta.isReplay
+                });
+                renderBankServer(true);
+            } else if (pkt.scenario === "login") {
+                state.loginSessions.unshift({
+                    time: timeStr,
+                    user: pkt.payload.user,
+                    sessionId: "sess_" + randomHex(6),
+                    isReplay: meta.isReplay
+                });
+                renderLoginServer();
+            } else {
+                state.iotLocked = pkt.payload.command !== "UNLOCK";
+                state.iotPwned = meta.isReplay && !state.iotLocked;
+                renderIotServer();
+            }
+
+            if (meta.isReplay) {
+                steps.push({ status: "fail", title: "200 OK — REPLAY ATTACK SUCCEEDED!", desc: "The server saw no difference from the original packet and executed the action again!" });
+                showServerVerdict("replay", "🚨 REPLAY ATTACK SUCCEEDED! (200 OK)", "The server accepted the captured packet again without detecting the replay.");
+            } else {
+                steps.push({ status: "pass", title: "200 OK — Legitimate Execution ✓", desc: "The client's original request was processed successfully." });
+                showServerVerdict("legit", "✅ 200 OK — Legitimate request executed", "Packet was processed (and intercepted in transit by the MitM Sniffer).");
+            }
+
+            renderTraceSteps(steps);
+        }
+
+        /* =========================================================
+           9. UI COMPONENT RENDERING
+           ========================================================= */
+        function showServerVerdict(type, title, desc) {
+            const el = document.getElementById("server-verdict");
+            el.className = "verdict-box " + (type === "legit" ? "verdict-legit" : type === "replay" ? "verdict-replay" : "verdict-blocked");
+            el.innerHTML = `<div style="font-weight:800;">${esc(title)}</div><div style="font-size:0.77rem;margin-top:3px;opacity:0.92;">${esc(desc)}</div>`;
+        }
+
+        function renderBankServer(animateDrop = false) {
+            const balEl = document.getElementById("bank-balance");
+            balEl.textContent = "€ " + state.bankBalance.toLocaleString("en-US");
+            if (animateDrop) {
+                balEl.classList.add("drop");
+                setTimeout(() => balEl.classList.remove("drop"), 900);
+            }
+
+            const list = document.getElementById("bank-tx-list");
+            if (state.bankTx.length === 0) {
+                list.innerHTML = `<div style="font-size:0.77rem;color:var(--text-dim);">No transactions executed yet.</div>`;
+                return;
+            }
+            list.innerHTML = state.bankTx.map(tx => `
+                <div class="tx-item ${tx.isReplay ? 'replay-tx' : ''}">
+                    <div>
+                        <span class="tag ${tx.isReplay ? 'tag-bad' : 'tag-ok'}">${tx.isReplay ? 'REPLAY ATTACK!' : 'LEGITIMATE'}</span>
+                        <strong style="margin-left:6px;">${esc(tx.to)}</strong>
+                        <span style="color:var(--text-dim);margin-left:4px;">(${tx.time})</span>
+                    </div>
+                    <strong style="color:#f87171;font-family:var(--font-mono);">- €${tx.amount}</strong>
+                </div>
+            `).join("");
+        }
+
+        function renderLoginServer() {
+            const list = document.getElementById("login-session-list");
+            if (state.loginSessions.length === 0) {
+                list.innerHTML = `<div style="font-size:0.77rem;color:var(--text-dim);">No active sessions yet.</div>`;
+                return;
+            }
+            list.innerHTML = state.loginSessions.map(s => `
+                <div class="tx-item ${s.isReplay ? 'replay-tx' : ''}">
+                    <div>
+                        <span class="tag ${s.isReplay ? 'tag-bad' : 'tag-ok'}">${s.isReplay ? 'REPLAY SESSION!' : 'LEGITIMATE'}</span>
+                        <strong style="margin-left:6px;">${esc(s.user)}</strong>
+                    </div>
+                    <span style="font-family:var(--font-mono);color:var(--cyan);font-size:0.73rem;">${s.sessionId} (${s.time})</span>
+                </div>
+            `).join("");
+        }
+
+        function renderIotServer() {
+            const stage = document.getElementById("iot-lock-stage");
+            const emoji = document.getElementById("iot-lock-emoji");
+            const label = document.getElementById("iot-lock-label");
+            document.getElementById("iot-counter-val").textContent = "#" + state.iotServerCounter;
+
+            stage.className = "lock-stage " + (state.iotPwned ? "pwned" : !state.iotLocked ? "unlocked" : "");
+            emoji.textContent = state.iotLocked ? "🔒" : "🔓";
+            if (state.iotPwned) {
+                label.textContent = "UNLOCKED VIA RF REPLAY!";
+                label.style.color = "#f87171";
+            } else if (!state.iotLocked) {
+                label.textContent = "UNLOCKED (Owner)";
+                label.style.color = "#4ade80";
+            } else {
+                label.textContent = "LOCKED";
+                label.style.color = "#94a3b8";
+            }
+        }
+
+        function renderCaptureList() {
+            const list = document.getElementById("capture-list");
+            const filtered = state.captures.filter(c => c.scenario === state.scenario);
+            document.getElementById("capture-count-badge").textContent = `${filtered.length} captured`;
+
+            const hasSel = filtered.some(c => c.id === state.selectedCaptureId);
+            if (!hasSel && filtered.length > 0) state.selectedCaptureId = filtered[0].id;
+            if (filtered.length === 0) state.selectedCaptureId = null;
+
+            const hasAny = Boolean(state.selectedCaptureId);
+            ["btn-atk-replay1", "btn-atk-burst", "btn-atk-tamper"].forEach(id => {
+                document.getElementById(id).disabled = !hasAny;
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div style="font-size:0.78rem;color:var(--text-dim);padding:10px;text-align:center;border:1px dashed var(--border);border-radius:8px;">No packets captured for this scenario yet.</div>`;
+                return;
+            }
+
+            const now = getVirtualNowSec();
+            list.innerHTML = filtered.map(c => {
+                const age = Math.max(0, now - c.capturedAt);
+                const expired = age > 30;
+                const summary = c.scenario === "bank"
+                    ? `€${c.payload.amount} → ${c.payload.to}`
+                    : c.scenario === "login"
+                    ? `Login: ${c.payload.user}`
+                    : `RF ${c.payload.command} ${c.counter ? '(#' + c.counter + ')' : ''}`;
+                return `
+                    <div class="capture-item ${c.id === state.selectedCaptureId ? 'selected' : ''}" onclick="selectCapture('${c.id}')">
+                        <div>
+                            <strong style="font-family:var(--font-mono);color:var(--cyan);">${c.id}</strong>
+                            <span style="margin-left:6px;">${esc(summary)}</span>
+                        </div>
+                        <span class="age-badge ${expired ? 'expired' : ''}">${age}s old</span>
+                    </div>`;
+            }).join("");
+        }
+
+        function selectCapture(id) {
+            state.selectedCaptureId = id;
+            renderCaptureList();
+            renderSelectedPacket();
+        }
+
+        function renderSelectedPacket() {
+            const box = document.getElementById("selected-packet-view");
+            const pkt = getSelectedCapture();
+            if (!pkt) {
+                box.innerHTML = `<span style="color:var(--text-dim);">Select a captured packet above to inspect or replay it.</span>`;
+                return;
+            }
+            box.innerHTML = formatPacketHtml(pkt, false);
+        }
+
+        function renderTraceSteps(steps) {
+            document.getElementById("trace-steps-grid").innerHTML = steps.map((s, i) => `
+                <div class="step-card ${s.status}">
+                    <div class="step-kicker">Step ${i + 1}</div>
+                    <div class="step-title">${esc(s.title)}</div>
+                    <div class="step-desc">${esc(s.desc)}</div>
+                </div>
+            `).join("");
+        }
+
+        function renderCacheTab() {
+            const now = getVirtualNowSec();
+            const nonceBody = document.getElementById("nonce-table-body");
+            if (state.nonceCache.length === 0) {
+                nonceBody.innerHTML = `<tr><td colspan="3" style="color:var(--text-dim);">No nonces stored yet (used in Mode 3 Bank API).</td></tr>`;
+            } else {
+                nonceBody.innerHTML = state.nonceCache.map(n => {
+                    const ttl = Math.max(0, 30 - (now - n.savedAtSec));
+                    return `<tr>
+                        <td style="color:#6ee7b7;">${esc(n.nonce)}</td>
+                        <td>${formatClock(n.savedAtSec)}</td>
+                        <td style="color:${ttl > 0 ? '#fcd34d' : '#64748b'};">${ttl > 0 ? `Active (${ttl}s TTL)` : 'Expired (evicted)'}</td>
+                    </tr>`;
+                }).join("");
+            }
+
+            const chBody = document.getElementById("challenge-table-body");
+            const rows = [
+                `<tr><td style="color:#6ee7b7;">Active Challenge: ${esc(state.activeChallenge)}</td><td style="color:#4ade80;">Open (one-time)</td></tr>`,
+                `<tr><td style="color:var(--cyan);">IoT Rolling Counter</td><td style="color:#fff;">Last accepted: #${state.iotServerCounter}</td></tr>`
+            ];
+            state.usedChallenges.slice(0, 4).forEach(uc => {
+                rows.push(`<tr><td style="color:#94a3b8;">${esc(uc.challenge)}</td><td style="color:#fca5a5;">Used (${uc.time})</td></tr>`);
+            });
+            chBody.innerHTML = rows.join("");
+        }
+
+        function renderCodeCompare() {
+            const ex = CODE_EXAMPLES[state.codeLang];
+            document.getElementById("code-grid").innerHTML = `
+                <div class="code-card" style="border-color:var(--danger-border);">
+                    <div class="code-head"><span style="color:#fca5a5;">❌ Vulnerable (No replay check)</span></div>
+                    <div class="code-pre"><span class="c-bad">${esc(ex.bad)}</span></div>
+                </div>
+                <div class="code-card" style="border-color:var(--success-border);">
+                    <div class="code-head"><span style="color:#6ee7b7;">✅ Secure (Timestamp + Nonce / Challenge)</span></div>
+                    <div class="code-pre"><span class="c-good">${esc(ex.good)}</span></div>
+                </div>`;
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

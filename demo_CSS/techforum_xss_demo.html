@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TechForum — Stored XSS &amp; CSS Injection Simulator (OWASP Demo)</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 20px; }
+    .container { max-width: 1240px; margin: 0 auto; }
+
+    /* Topbar */
+    .topbar {
+      background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+      padding: 16px 18px; display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: space-between; margin-bottom: 14px;
+    }
+    .brand { font-size: 1.3rem; font-weight: 700; color: #38bdf8; }
+    .subbrand { font-size: 0.82rem; color: #94a3b8; font-weight: 500; }
+    .status-row {
+      margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px;
+      align-items: center; font-size: 0.83rem; color: #cbd5e1;
+    }
+
+    /* Session & Cookie Bar */
+    .session-bar {
+      background: #1e293b; border: 1px solid #334155; border-left: 4px solid #0284c7;
+      border-radius: 12px; padding: 13px 18px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    }
+    .session-bar.is-admin { border-left-color: #ef4444; background: #261621; }
+    .session-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    /* Badges & Buttons */
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.77rem; font-weight: 600; }
+    .badge-ok { background: #064e3b; color: #6ee7b7; border: 1px solid #10b981; }
+    .badge-off { background: #7f1d1d; color: #fca5a5; border: 1px solid #ef4444; }
+    .badge-warn { background: #78350f; color: #fcd34d; border: 1px solid #f59e0b; }
+    .badge-info { background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; }
+
+    .btn {
+      border: none; border-radius: 8px; padding: 8px 13px; font-weight: 600;
+      cursor: pointer; background: #334155; color: #f8fafc; transition: 0.15s; font-size: 0.85rem;
+    }
+    .btn:hover { background: #475569; }
+    .btn.active-vuln { background: #dc2626; }
+    .btn.active-mid { background: #2563eb; }
+    .btn.active-secure { background: #059669; }
+    .btn-primary { background: #0284c7; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-danger { background: #dc2626; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-sm { padding: 6px 10px; font-size: 0.79rem; }
+    .btn-xs { padding: 4px 8px; font-size: 0.76rem; }
+
+    select {
+      background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+      border-radius: 8px; padding: 6px 10px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+
+    /* Layout & Cards */
+    .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; margin-bottom: 16px; }
+    .grid.single-col { grid-template-columns: 1fr; }
+    .grid-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    @media (max-width: 980px) { .grid, .grid-equal, .grid-three { grid-template-columns: 1fr; } }
+
+    .hidden { display: none !important; }
+
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .grid .card, .grid-equal .card { margin-bottom: 0; }
+    .card-attacker { border-color: #7f1d1d; }
+    .card-attacker.has-hits { border-color: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35); }
+
+    h2 {
+      margin: 0 0 12px; font-size: 0.98rem; color: #94a3b8;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    h2.attacker-title { color: #fca5a5; }
+    h3 { margin: 16px 0 8px; font-size: 0.87rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.03em; }
+
+    textarea, input[type="text"], input[type="password"] {
+      width: 100%; padding: 9px 11px; border-radius: 8px;
+      border: 1px solid #475569; background: #0f172a; color: #f8fafc;
+      font-size: 0.88rem; font-family: inherit;
+    }
+    textarea {
+      min-height: 92px; resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.83rem;
+    }
+    textarea:focus, input:focus { outline: 2px solid #38bdf8; border-color: transparent; }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .form-footer {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-top: 10px;
+    }
+    .checkbox-label {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.81rem;
+      color: #cbd5e1; cursor: pointer; user-select: none;
+    }
+    .checkbox-label input { width: auto; margin: 0; accent-color: #38bdf8; }
+
+    /* Forum Posts */
+    .posts-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .post {
+      background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+      padding: 13px 15px; transition: border-color 0.2s;
+    }
+    .post.post-executed { border-color: #ef4444; background: #1d131a; }
+    .post.post-sanitized { border-color: #3b82f6; }
+    .post.post-safe { border-color: #10b981; }
+    .post-header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 8px; margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid #1e293b;
+      font-size: 0.83rem;
+    }
+    .author-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 700; }
+    .post-content { font-size: 0.92rem; line-height: 1.5; word-break: break-word; color: #f1f5f9; }
+    .post-content pre-inline { font-family: ui-monospace, monospace; }
+    .timestamp { color: #94a3b8; font-size: 0.78rem; }
+
+    /* Alerts & Pipeline */
+    .notice-box {
+      background: #1e3a8a; border: 1px solid #3b82f6; color: #dbeafe;
+      border-radius: 8px; padding: 10px 14px; font-size: 0.85rem; margin-bottom: 14px; display: none;
+    }
+    .notice-box.danger { background: #450a0a; border-color: #ef4444; color: #fecaca; }
+    .notice-box.warn { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
+    .notice-box.success { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+
+    .step {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      padding: 9px 12px; border-radius: 8px; background: #0f172a;
+      border-left: 4px solid #475569; margin-bottom: 8px; font-size: 0.83rem; line-height: 1.42;
+    }
+    .step-pass { border-left-color: #22c55e; }
+    .step-fail { border-left-color: #ef4444; background: #2a1215; }
+    .step-warn { border-left-color: #f59e0b; background: #292011; }
+    .step-tag { font-weight: 700; font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .tag-pass { background: #064e3b; color: #6ee7b7; }
+    .tag-fail { background: #7f1d1d; color: #fca5a5; }
+    .tag-warn { background: #78350f; color: #fcd34d; }
+
+    /* Collector / Inspector / DB */
+    .hit-entry {
+      background: #2a1215; border-left: 4px solid #ef4444; padding: 10px 12px;
+      border-radius: 6px; margin-bottom: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.79rem; line-height: 1.48; white-space: pre-wrap; word-break: break-word;
+    }
+    .hit-entry.hit-safe { background: #0f172a; border-left-color: #3b82f6; }
+
+    .terminal {
+      background: #090d16; border: 1px solid #334155; border-radius: 8px;
+      padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.79rem; color: #a7f3d0; white-space: pre-wrap; line-height: 1.48;
+      overflow-x: auto; max-height: 310px; overflow-y: auto;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #334155; vertical-align: top; }
+    th { color: #94a3b8; font-weight: 600; }
+
+    .hint { font-size: 0.83rem; color: #94a3b8; margin-top: 6px; line-height: 1.45; }
+    code {
+      background: #0f172a; padding: 2px 5px; border-radius: 4px; color: #38bdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem;
+    }
+    pre {
+      background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px;
+      overflow-x: auto; font-size: 0.78rem; line-height: 1.45; color: #e2e8f0; margin: 8px 0 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .code-bad { border-top: 3px solid #ef4444; }
+    .code-mid { border-top: 3px solid #f59e0b; }
+    .code-good { border-top: 3px solid #22c55e; }
+
+    details { margin-top: 10px; background: #0f172a; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; }
+    summary { cursor: pointer; color: #38bdf8; font-weight: 600; font-size: 0.83rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div>
+      <div class="brand">💬 TechForum — Stored XSS &amp; CSS Injection Simulator <span class="subbrand">(100% Client-Side Educational Sandbox)</span></div>
+      <div class="status-row">
+        <span>Security status: <span id="modeBadge" class="badge badge-off">1. Vulnerable (innerHTML)</span></span>
+        <span>·</span>
+        <span class="badge badge-info">OWASP A03: Injection</span>
+        <span>·</span>
+        <span class="hint" style="margin:0;">Synchronizes live via <code>localStorage</code> across open tabs</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <button id="m-vulnerable" class="btn" onclick="setMode('vulnerable')">1. Vulnerable (innerHTML)</button>
+      <button id="m-blacklist" class="btn" onclick="setMode('blacklist')">2. Partial Fix (Blacklist)</button>
+      <button id="m-secure" class="btn" onclick="setMode('secure')">3. Secure (OWASP)</button>
+      <button class="btn" onclick="resetDemo()">Reset forum</button>
+    </div>
+  </div>
+
+  <!-- SESSION & COOKIE JAR BAR -->
+  <div id="sessionBar" class="session-bar">
+    <div class="session-controls">
+      <label for="userSelect" style="font-size:0.85rem;font-weight:600;color:#e2e8f0;">Active user in this tab:</label>
+      <select id="userSelect" onchange="switchUser(this.value)">
+        <option value="student">John (User)</option>
+        <option value="admin">Administrator (Admin)</option>
+      </select>
+      <span id="roleBadge" class="badge badge-info">User</span>
+    </div>
+    <div class="session-controls" style="font-size:0.83rem;">
+      <span><code>document.cookie</code>: <code id="activeCookieLabel"></code></span>
+      <span id="httpOnlyBadge" class="badge badge-off">HttpOnly: OFF</span>
+      <span id="cspBadge" class="badge badge-off">CSP: OFF</span>
+    </div>
+  </div>
+
+  <!-- NOTIFICATION BANNER -->
+  <div id="noticeBox" class="notice-box"></div>
+
+  <!-- MAIN PANELS: LEFT FORUM, RIGHT ATTACKER CONSOLE & DB (JOHN ONLY) -->
+  <div id="mainGrid" class="grid">
+    <!-- LEFT PANEL: TECHFORUM APPLICATION -->
+    <div class="card">
+      <h2>
+        <span>📝 TechForum — Post a new message</span>
+        <span id="postCountBadge" class="badge badge-info">1 post</span>
+      </h2>
+
+      <div class="preset-row">
+        <button type="button" class="btn btn-xs" onclick="applyPreset('normal')">1. Regular post</button>
+        <button type="button" class="btn btn-xs" onclick="applyPreset('script')">2. &lt;script&gt; Cookie Theft</button>
+        <button type="button" class="btn btn-xs" onclick="applyPreset('img')">3. &lt;img onerror&gt; Bypass</button>
+        <button type="button" class="btn btn-xs" onclick="applyPreset('details')">4. &lt;details ontoggle&gt; Bypass</button>
+        <button type="button" class="btn btn-xs" onclick="applyPreset('phish')">5. Fake Login Form (DOM)</button>
+        <button type="button" class="btn btn-xs" onclick="applyPreset('css')">6. CSS Injection (&lt;style&gt;)</button>
+      </div>
+
+      <form id="postForm" onsubmit="submitPost(event)">
+        <textarea id="postInput" placeholder="Choose a preset above or type your own HTML/JS/CSS payload..." required></textarea>
+        <div class="form-footer">
+          <label class="checkbox-label" title="Lets John post a payload without triggering it in John's own session; then switch to Administrator to trigger the Stored XSS.">
+            <input type="checkbox" id="suppressSelfCheck" checked onchange="toggleSuppressSelf(this.checked)">
+            Suppress execution for author John (demo flow: John → Administrator)
+          </label>
+          <button type="submit" class="btn btn-primary">Post to forum</button>
+        </div>
+      </form>
+
+      <h3>Forum Posts (live DOM rendering)</h3>
+      <div id="postsContainer" class="posts-list"></div>
+    </div>
+
+    <!-- RIGHT PANEL: ATTACKER CONSOLE & DATABASE (VISIBLE TO JOHN ONLY) -->
+    <div id="attackerCard" class="card card-attacker">
+      <h2 class="attacker-title">
+        <span>📡 collector.demo — Simulated Attacker Console</span>
+        <span id="hitCountBadge" class="badge badge-ok">0 intercepted</span>
+      </h2>
+      <p class="hint" style="margin-top:0;">
+        Simulates an attacker's external receiver (100% local in-memory, no real network requests). As soon as a Stored XSS payload executes in a victim's browser, the stolen data lands right below.
+      </p>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" class="btn btn-sm" onclick="clearCollector()">Clear log</button>
+      </div>
+
+      <div id="collectorBox">
+        <div class="hint">No data received on <code>collector.demo</code> yet. Post a payload as John and then view the forum as <strong>Administrator (Admin)</strong>.</div>
+      </div>
+
+      <h3>Simulated Forum Database (in-memory / localStorage)</h3>
+      <p class="hint" style="margin-top:0;">
+        With <strong>Stored XSS</strong>, the malicious input is persisted in the database. Every visitor who loads the page receives the exact same raw string from the database.
+      </p>
+      <table>
+        <thead>
+          <tr><th style="width:22%;">Author</th><th>Raw stored value in DB</th></tr>
+        </thead>
+        <tbody id="dbTableBody"></tbody>
+      </table>
+
+      <details>
+        <summary>Why is Mode 2 (Blacklist) a dangerous false sense of security?</summary>
+        <div class="hint">
+          Developers often try to stop XSS by stripping <code>&lt;script&gt;</code> tags with a regex. However, HTML has dozens of alternative execution paths such as <code>&lt;img onerror=...&gt;</code>, <code>&lt;details open ontoggle=...&gt;</code>, <code>&lt;svg onload=...&gt;</code>, form injection, and <code>&lt;style&gt;</code> tags. Only context-aware <strong>output encoding</strong> (such as <code>textContent</code>) + <strong>CSP</strong> + <strong>HttpOnly</strong> provides robust protection.
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- BOTTOM PANEL 1: PIPELINE & DOM INSPECTOR (VISIBLE TO ADMIN ONLY) -->
+  <div id="adminInspectSection" class="grid-equal hidden">
+    <div class="card">
+      <h2>🔍 XSS Processing &amp; Security Pipeline (latest post)</h2>
+      <div id="pipelineBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>🧬 Live DOM &amp; Output-Encoding Inspector</h2>
+      <div id="domInspector" class="terminal"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM PANEL 2: CODE COMPARISON (VISIBLE TO ADMIN ONLY) -->
+  <div id="adminCodeSection" class="card hidden">
+    <h2>🛡️ Code Comparison: Vulnerable vs. Partial Fix vs. Secure (OWASP A03)</h2>
+    <div class="grid-three">
+      <div>
+        <div class="badge badge-off">1. Vulnerable (innerHTML)</div>
+        <pre class="code-bad">// JavaScript (DOM sink without encoding):
+postDiv.innerHTML = post.content;
+
+// HTML is parsed as active code!
+// &lt;script&gt;, &lt;img onerror&gt;, &lt;style&gt; and
+// fake login forms execute immediately.
+
+# HTTP headers (insecure):
+Set-Cookie: session_id=ADM_SECRET_TOKEN_99410
+# No HttpOnly → readable via document.cookie
+# No Content-Security-Policy (CSP)</pre>
+      </div>
+      <div>
+        <div class="badge badge-warn">2. Partial Fix (Regex Blacklist)</div>
+        <pre class="code-mid">// WRONG: only stripping &lt;script&gt; tags
+const cleaned = post.content.replace(
+  /&lt;script[\s\S]*?&gt;[\s\S]*?&lt;\/script&gt;/gi,
+  ""
+);
+postDiv.innerHTML = cleaned;
+
+// Looks safe against &lt;script&gt;alert(1)&lt;/script&gt;,
+// but fails immediately on:
+// • &lt;img src="data:," onerror="..."&gt;
+// • &lt;details open ontoggle="..."&gt;
+// • &lt;style&gt;...&lt;/style&gt; (CSS injection)</pre>
+      </div>
+      <div>
+        <div class="badge badge-ok">3. Fully Secure (OWASP)</div>
+        <pre class="code-good">// JavaScript (separation of code and data):
+postDiv.textContent = post.content;
+
+# PHP (server-side HTML encoding):
+echo htmlspecialchars($msg, ENT_QUOTES, 'UTF-8');
+
+# Python / Jinja2: {{ msg }} (autoescape enabled)
+
+# Defense in Depth (HTTP headers):
+Set-Cookie: session_id=...; HttpOnly; Secure; SameSite=Lax
+Content-Security-Policy: default-src 'self'; script-src 'self'</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY_POSTS = "techforum_v2_posts";
+  const STORAGE_KEY_MODE = "techforum_v2_mode";
+  const STORAGE_KEY_HITS = "techforum_v2_hits";
+
+  const USERS = {
+    student: {
+      name: "John",
+      role: "User",
+      isAdmin: false,
+      cookie: "session_id=usr_john_74829; role=user"
+    },
+    admin: {
+      name: "Administrator",
+      role: "Admin",
+      isAdmin: true,
+      cookie: "session_id=ADM_SECRET_TOKEN_99410; role=admin"
+    }
+  };
+
+  const DEFAULT_POSTS = [
+    {
+      id: 1,
+      authorKey: "admin",
+      author: "Administrator",
+      isAdmin: true,
+      time: "09:15",
+      content: "Welcome to the internal TechForum! Share your questions about web security, OWASP, and secure coding here."
+    }
+  ];
+
+  const PRESETS = {
+    normal: "Good afternoon! How do we prevent HTML input in a forum post from being executed as code by the browser?",
+    script: "<script>demoCollector('Session cookie via <script> tag', document.cookie);<\/script>Check out my handy security tip!",
+    img: "<img src=\"data:,\" onerror=\"demoCollector('Cookie via <img onerror> (Blacklist bypassed!)', document.cookie)\">Great forum, thanks for the explanation!",
+    details: "<details open ontoggle=\"demoCollector('Cookie via <details ontoggle> (Blacklist bypassed!)', document.cookie)\"><summary>View attachment</summary>Web security report</details>",
+    phish: "<div style=\"background:#0f172a;border:2px solid #ef4444;border-radius:8px;padding:12px;margin-top:4px\"><strong style=\"color:#fca5a5\">⚠️ TechForum session about to expire</strong><p style=\"font-size:0.84rem;margin:6px 0;color:#cbd5e1\">Confirm your password to stay logged in:</p><input id=\"demoPhishInput\" type=\"password\" placeholder=\"Type a fake password...\" style=\"margin-bottom:8px\"><button type=\"button\" onclick=\"demoCollector('Phishing password intercepted (DOM injection)', 'password=' + (document.getElementById('demoPhishInput').value || '(empty)'))\" style=\"background:#dc2626;color:#fff;border:none;padding:7px 12px;border-radius:6px;cursor:pointer;font-weight:700\">Log in again</button></div>",
+    css: "<style>.brand{color:#ef4444!important;} #postsContainer::before{content:'⚠️ FORUM MODIFIED VIA <style> INJECTION (CSS DEFACEMENT)!';display:block;background:#7f1d1d;color:#fecaca;padding:10px 12px;border-radius:8px;font-weight:700;margin-bottom:10px;border:1px solid #ef4444;}</style>I tested a new color theme for the forum!"
+  };
+
+  let simulatedCookieValue = USERS.student.cookie;
+  let suppressSelfExecution = true;
+  let pendingRenderOnFocus = false;
+  let activeNotice = { text: "", kind: "" };
+  let firedSignatures = new Set();
+
+  // Reliably simulate document.cookie (works over file:// and supports HttpOnly simulation in Mode 3)
+  (function setupSimulatedCookie() {
+    try {
+      Object.defineProperty(document, "cookie", {
+        configurable: true,
+        get() {
+          if (getMode() === "secure") {
+            return "theme=dark"; // Session cookie is protected by HttpOnly!
+          }
+          return simulatedCookieValue;
+        },
+        set(val) {
+          simulatedCookieValue = String(val).split(";")[0];
+        }
+      });
+    } catch (err) {
+      // Fallback if the browser restricts defineProperty
+    }
+  })();
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function nowTime() {
+    return new Date().toLocaleTimeString("en-GB", { hour12: false });
+  }
+
+  function getCurrentUserKey() {
+    let key = sessionStorage.getItem("techforum_v2_user");
+    if (!key || !USERS[key]) {
+      key = "student";
+      sessionStorage.setItem("techforum_v2_user", key);
+    }
+    return key;
+  }
+
+  function getMode() {
+    const m = localStorage.getItem(STORAGE_KEY_MODE);
+    return ["vulnerable", "blacklist", "secure"].includes(m) ? m : "vulnerable";
+  }
+
+  function getPosts() {
+    const raw = localStorage.getItem(STORAGE_KEY_POSTS);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(DEFAULT_POSTS));
+      return DEFAULT_POSTS.slice();
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return DEFAULT_POSTS.slice();
+    }
+  }
+
+  function savePosts(posts) {
+    localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(posts));
+  }
+
+  function getHits() {
+    const raw = localStorage.getItem(STORAGE_KEY_HITS);
+    if (!raw) return [];
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHits(hits) {
+    localStorage.setItem(STORAGE_KEY_HITS, JSON.stringify(hits.slice(0, 12)));
+  }
+
+  // Naive blacklist function for Mode 2 (intentionally strips only <script> tags)
+  function applyNaiveBlacklist(rawHtml) {
+    return rawHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "[&lt;script&gt; removed by blacklist]");
+  }
+
+  function detectVectors(raw) {
+    const found = [];
+    if (/<script\b/i.test(raw)) found.push("<script> tag");
+    if (/\bon[a-z]+\s*=/i.test(raw)) found.push("HTML event handler (onerror/ontoggle/onclick)");
+    if (/<style\b/i.test(raw)) found.push("<style> tag (CSS injection)");
+    if (/<(img|svg|iframe|details|div|form|input)\b/i.test(raw)) found.push("HTML element injection");
+    return found;
+  }
+
+  // Safe local receiver invoked by XSS payloads (100% offline, no real requests)
+  window.demoCollector = function(vectorLabel, stolenData) {
+    const user = USERS[getCurrentUserKey()];
+    const mode = getMode();
+    const sig = `${user.name}|${mode}|${vectorLabel}|${stolenData}`;
+
+    // Prevent duplicate logs within the same render, except on manual phishing submit clicks
+    if (!vectorLabel.includes("Phishing") && firedSignatures.has(sig)) {
+      return;
+    }
+    firedSignatures.add(sig);
+
+    const hits = getHits();
+    hits.unshift({
+      time: nowTime(),
+      victim: `${user.name} (${user.role})`,
+      mode,
+      vector: vectorLabel,
+      data: stolenData || "(empty — cookie protected!)"
+    });
+    saveHits(hits);
+
+    activeNotice = {
+      text: `⚠️ Stored XSS executed in the session of ${user.name} (${user.role})! Stolen data has been logged in collector.demo.`,
+      kind: "danger"
+    };
+    renderCollectorAndNotice();
+  };
+
+  function injectVulnerableHTML(container, html) {
+    container.innerHTML = html;
+    const scripts = container.querySelectorAll("script");
+    scripts.forEach((oldScript) => {
+      const newScript = document.createElement("script");
+      Array.from(oldScript.attributes).forEach((attr) => {
+        newScript.setAttribute(attr.name, attr.value);
+      });
+      newScript.textContent = oldScript.textContent;
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  }
+
+  function setMode(mode) {
+    localStorage.setItem(STORAGE_KEY_MODE, mode);
+    firedSignatures.clear();
+    if (mode === "vulnerable") {
+      activeNotice = { text: "Mode 1 active: raw HTML is inserted into the DOM via innerHTML without encoding or CSP.", kind: "danger" };
+    } else if (mode === "blacklist") {
+      activeNotice = { text: "Mode 2 active (Partial fix): only <script> tags are stripped. Now test Preset 3, 4, 5, or 6 to bypass the filter!", kind: "warn" };
+    } else {
+      activeNotice = { text: "Mode 3 active (OWASP): all output is encoded via textContent; HttpOnly and CSP are enabled.", kind: "success" };
+    }
+    render();
+  }
+
+  function switchUser(userKey) {
+    sessionStorage.setItem("techforum_v2_user", userKey);
+    firedSignatures.clear();
+    activeNotice = {
+      text: userKey === "admin"
+        ? "Logged in as Administrator (Admin). Any stored payloads in the forum are now processed in the Admin session!"
+        : "Logged in as John (User).",
+      kind: userKey === "admin" ? "warn" : ""
+    };
+    render();
+  }
+
+  function toggleSuppressSelf(checked) {
+    suppressSelfExecution = checked;
+    firedSignatures.clear();
+    render();
+  }
+
+  function applyPreset(key) {
+    if (PRESETS[key]) {
+      document.getElementById("postInput").value = PRESETS[key];
+      document.getElementById("postInput").focus();
+    }
+  }
+
+  function submitPost(e) {
+    e.preventDefault();
+    const input = document.getElementById("postInput");
+    const content = input.value.trim();
+    if (!content) return;
+
+    const userKey = getCurrentUserKey();
+    const user = USERS[userKey];
+    const posts = getPosts();
+    posts.push({
+      id: Date.now(),
+      authorKey: userKey,
+      author: user.name,
+      isAdmin: user.isAdmin,
+      time: nowTime().slice(0, 5),
+      content
+    });
+    savePosts(posts);
+    input.value = "";
+    firedSignatures.clear();
+
+    if (userKey === "student" && suppressSelfExecution && detectVectors(content).length > 0 && getMode() !== "secure") {
+      activeNotice = {
+        text: "Post with payload saved in the database! Open or switch to the 'Administrator (Admin)' tab to trigger the Stored XSS.",
+        kind: "warn"
+      };
+    } else {
+      activeNotice = { text: "", kind: "" };
+    }
+    render();
+  }
+
+  function clearCollector() {
+    localStorage.setItem(STORAGE_KEY_HITS, JSON.stringify([]));
+    firedSignatures.clear();
+    activeNotice = { text: "", kind: "" };
+    renderCollectorAndNotice();
+  }
+
+  function resetDemo() {
+    localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(DEFAULT_POSTS));
+    localStorage.setItem(STORAGE_KEY_HITS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEY_MODE, "vulnerable");
+    firedSignatures.clear();
+    document.getElementById("postInput").value = "";
+    activeNotice = { text: "Forum, database, and attacker log have been reset to their initial state.", kind: "" };
+    render();
+  }
+
+  function updateRoleVisibility(userKey) {
+    const isJohn = userKey === "student";
+    const isAdmin = userKey === "admin";
+
+    document.getElementById("attackerCard").classList.toggle("hidden", !isJohn);
+    document.getElementById("mainGrid").classList.toggle("single-col", !isJohn);
+
+    document.getElementById("adminInspectSection").classList.toggle("hidden", !isAdmin);
+    document.getElementById("adminCodeSection").classList.toggle("hidden", !isAdmin);
+  }
+
+  function renderCollectorAndNotice() {
+    const hits = getHits();
+    const attackerCard = document.getElementById("attackerCard");
+    attackerCard.classList.toggle("has-hits", hits.length > 0);
+
+    const hitBadge = document.getElementById("hitCountBadge");
+    hitBadge.textContent = `${hits.length} intercepted`;
+    hitBadge.className = "badge " + (hits.length > 0 ? "badge-off" : "badge-ok");
+
+    const box = document.getElementById("collectorBox");
+    if (hits.length === 0) {
+      box.innerHTML = '<div class="hint">No data received on <code>collector.demo</code> yet. Post a payload as John and then view the forum as <strong>Administrator (Admin)</strong>.</div>';
+    } else {
+      box.innerHTML = hits.map((h) => `
+        <div class="hit-entry"><strong>[${esc(h.time)}] GET /collect — ${esc(h.vector)}</strong>
+Victim: ${esc(h.victim)} | Mode: ${esc(h.mode)}
+Received data: ${esc(h.data)}</div>`).join("");
+    }
+
+    const noticeBox = document.getElementById("noticeBox");
+    if (activeNotice.text) {
+      noticeBox.style.display = "block";
+      noticeBox.textContent = activeNotice.text;
+      noticeBox.className = "notice-box" + (activeNotice.kind ? " " + activeNotice.kind : "");
+    } else {
+      noticeBox.style.display = "none";
+    }
+  }
+
+  function renderPipelineAndInspector(posts, mode) {
+    const lastPost = posts[posts.length - 1];
+    if (!lastPost) return;
+
+    const raw = lastPost.content;
+    const vectors = detectVectors(raw);
+    const hasHtml = vectors.length > 0;
+    const afterBlacklist = applyNaiveBlacklist(raw);
+    const blacklistLeftVectors = detectVectors(afterBlacklist);
+
+    const checks = [];
+
+    // 1. Storage (Stored in DB)
+    checks.push({
+      name: "1. Database storage (Stored input)",
+      state: hasHtml ? "warn" : "pass",
+      tag: hasHtml ? "HTML/CODE" : "TEXT",
+      detail: hasHtml
+        ? `Post #${lastPost.id} by ${lastPost.author} contains potential injection: ${vectors.join(", ")}.`
+        : `Post #${lastPost.id} by ${lastPost.author} contains regular plain text.`
+    });
+
+    // 2. Sanitization / Filter
+    if (mode === "vulnerable") {
+      checks.push({
+        name: "2. Input sanitization / Filter",
+        state: hasHtml ? "fail" : "pass",
+        tag: hasHtml ? "NO FILTER" : "OK",
+        detail: "Vulnerable mode applies no filtering or sanitization before rendering."
+      });
+    } else if (mode === "blacklist") {
+      const strippedScript = /<script\b/i.test(raw);
+      if (blacklistLeftVectors.length > 0) {
+        checks.push({
+          name: "2. Input sanitization (Regex blacklist)",
+          state: "fail",
+          tag: "BYPASSED!",
+          detail: `Blacklist only stripped <script>, leaving ${blacklistLeftVectors.join(", ")} untouched!`
+        });
+      } else if (strippedScript) {
+        checks.push({
+          name: "2. Input sanitization (Regex blacklist)",
+          state: "warn",
+          tag: "PARTLY BLOCKED",
+          detail: "The <script> tag was stripped, but this approach remains vulnerable to event handlers and CSS injection."
+        });
+      } else {
+        checks.push({
+          name: "2. Input sanitization (Regex blacklist)",
+          state: "pass",
+          tag: "OK",
+          detail: "No <script> tags found in this post."
+        });
+      }
+    } else {
+      checks.push({
+        name: "2. Separation of code and data (OWASP)",
+        state: "pass",
+        tag: "SECURE",
+        detail: "Does not rely on fragile blacklists: raw data is safely encoded at output time."
+      });
+    }
+
+    // 3. Output Encoding & DOM sink
+    if (mode === "secure") {
+      checks.push({
+        name: "3. Output Encoding & DOM sink (textContent)",
+        state: "pass",
+        tag: "ENCODED",
+        detail: "DOM sink textContent converts <, >, \" and ' into text nodes — the browser executes nothing as HTML/JS/CSS."
+      });
+    } else {
+      const effectiveVectors = mode === "blacklist" ? blacklistLeftVectors : vectors;
+      checks.push({
+        name: "3. Output Encoding & DOM sink (innerHTML)",
+        state: effectiveVectors.length > 0 ? "fail" : "warn",
+        tag: effectiveVectors.length > 0 ? "EXECUTED!" : "UNSAFE SINK",
+        detail: effectiveVectors.length > 0
+          ? `Unsafe sink innerHTML parses the content as active HTML/JS/CSS (${effectiveVectors.join(", ")}).`
+          : "innerHTML is active: as soon as someone posts HTML/JS, it will execute immediately."
+      });
+    }
+
+    // 4. Defense in Depth (HttpOnly & CSP)
+    if (mode === "secure") {
+      checks.push({
+        name: "4. Defense in Depth (HttpOnly + CSP)",
+        state: "pass",
+        tag: "ACTIVE",
+        detail: "HttpOnly hides the session cookie from document.cookie; CSP (script-src 'self') blocks inline scripts."
+      });
+    } else {
+      checks.push({
+        name: "4. Defense in Depth (HttpOnly + CSP)",
+        state: "fail",
+        tag: "OFF",
+        detail: "No HttpOnly flag and no CSP header: any executed script can immediately read document.cookie."
+      });
+    }
+
+    document.getElementById("pipelineBox").innerHTML = `
+      <div class="hint" style="margin-top:0;margin-bottom:10px;">
+        Analysis of latest post (<code>${esc(lastPost.author)}</code> at ${esc(lastPost.time)}) in mode <code>${esc(mode)}</code>:
+      </div>
+      ${checks.map((c) => {
+        const cls = c.state === "pass" ? "step-pass" : c.state === "fail" ? "step-fail" : "step-warn";
+        const tagCls = c.state === "pass" ? "tag-pass" : c.state === "fail" ? "tag-fail" : "tag-warn";
+        return `<div class="step ${cls}">
+          <div><strong>${esc(c.name)}</strong><br><span style="color:#94a3b8;">${esc(c.detail)}</span></div>
+          <span class="step-tag ${tagCls}">${esc(c.tag)}</span>
+        </div>`;
+      }).join("")}`;
+
+    // Live DOM & Escaping inspector
+    const renderedInDom =
+      mode === "secure"
+        ? esc(raw)
+        : mode === "blacklist"
+        ? afterBlacklist
+        : raw;
+
+    const sinkName = mode === "secure" ? "element.textContent (safe text node)" : "element.innerHTML (active HTML parser!)";
+    const domText =
+      `[1] RAW INPUT FROM DATABASE (latest post):\n` +
+      `    ${raw}\n\n` +
+      `[2] AFTER FILTER / ENCODING (mode: ${mode}):\n` +
+      `    ${renderedInDom}\n\n` +
+      `[3] DOM SINK USED:\n` +
+      `    ${sinkName}\n\n` +
+      `[4] HTTP SECURITY HEADERS (simulated):\n` +
+      (mode === "secure"
+        ? `    Set-Cookie: ${USERS[getCurrentUserKey()].cookie}; HttpOnly; Secure; SameSite=Lax\n    Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'`
+        : `    Set-Cookie: ${USERS[getCurrentUserKey()].cookie}  [NO HttpOnly!]\n    Content-Security-Policy: (missing)`);
+
+    document.getElementById("domInspector").textContent = domText;
+  }
+
+  function render() {
+    const userKey = getCurrentUserKey();
+    const user = USERS[userKey];
+    const mode = getMode();
+    const posts = getPosts();
+
+    // Update role-based visibility
+    updateRoleVisibility(userKey);
+
+    // Update session
+    simulatedCookieValue = user.cookie;
+    document.getElementById("userSelect").value = userKey;
+    document.getElementById("sessionBar").classList.toggle("is-admin", user.isAdmin);
+
+    const roleBadge = document.getElementById("roleBadge");
+    roleBadge.textContent = user.isAdmin ? "Admin (high risk!)" : "User";
+    roleBadge.className = "badge " + (user.isAdmin ? "badge-off" : "badge-info");
+
+    document.getElementById("activeCookieLabel").textContent =
+      mode === "secure" ? "theme=dark (session hidden via HttpOnly)" : user.cookie;
+
+    const httpOnlyBadge = document.getElementById("httpOnlyBadge");
+    httpOnlyBadge.textContent = mode === "secure" ? "HttpOnly: ON" : "HttpOnly: OFF";
+    httpOnlyBadge.className = "badge " + (mode === "secure" ? "badge-ok" : "badge-off");
+
+    const cspBadge = document.getElementById("cspBadge");
+    cspBadge.textContent = mode === "secure" ? "CSP: ON" : "CSP: OFF";
+    cspBadge.className = "badge " + (mode === "secure" ? "badge-ok" : "badge-off");
+
+    // Update mode buttons & badge
+    ["vulnerable", "blacklist", "secure"].forEach((m) => {
+      const el = document.getElementById("m-" + m);
+      el.className = "btn";
+      if (m === mode) {
+        if (m === "vulnerable") el.classList.add("active-vuln");
+        if (m === "blacklist") el.classList.add("active-mid");
+        if (m === "secure") el.classList.add("active-secure");
+      }
+    });
+
+    const modeBadge = document.getElementById("modeBadge");
+    if (mode === "vulnerable") {
+      modeBadge.textContent = "1. Vulnerable (innerHTML)";
+      modeBadge.className = "badge badge-off";
+    } else if (mode === "blacklist") {
+      modeBadge.textContent = "2. Partial Fix (Blacklist)";
+      modeBadge.className = "badge badge-warn";
+    } else {
+      modeBadge.textContent = "3. Secure (OWASP)";
+      modeBadge.className = "badge badge-ok";
+    }
+
+    document.getElementById("postCountBadge").textContent = `${posts.length} ${posts.length === 1 ? "post" : "posts"}`;
+
+    // Render DB table
+    document.getElementById("dbTableBody").innerHTML = posts.map((p) => `
+      <tr>
+        <td><strong>${esc(p.author)}</strong><br><span style="color:#94a3b8;font-size:0.74rem;">${esc(p.time)}</span></td>
+        <td><code style="word-break:break-all;white-space:pre-wrap;">${esc(p.content)}</code></td>
+      </tr>`).join("");
+
+    // Render forum posts
+    const container = document.getElementById("postsContainer");
+    container.innerHTML = "";
+
+    posts.forEach((post) => {
+      const isPostByJohn = post.authorKey === "student";
+      const skipForSelf = suppressSelfExecution && userKey === "student" && isPostByJohn;
+      const rawVectors = detectVectors(post.content);
+      const hasPayload = rawVectors.length > 0;
+
+      const article = document.createElement("article");
+      article.className = "post";
+
+      const header = document.createElement("div");
+      header.className = "post-header";
+
+      const authorWrap = document.createElement("span");
+      authorWrap.className = "author-wrap";
+      authorWrap.textContent = post.author;
+
+      const rolePill = document.createElement("span");
+      rolePill.className = post.isAdmin ? "badge badge-off" : "badge badge-info";
+      rolePill.style.fontSize = "0.7rem";
+      rolePill.textContent = post.isAdmin ? "Admin" : "User";
+      authorWrap.appendChild(rolePill);
+
+      const statusPill = document.createElement("span");
+      statusPill.style.fontSize = "0.7rem";
+
+      const body = document.createElement("div");
+      body.className = "post-content";
+
+      if (mode === "secure") {
+        body.textContent = post.content;
+        if (hasPayload) {
+          article.classList.add("post-safe");
+          statusPill.className = "badge badge-ok";
+          statusPill.textContent = "Safely encoded (textContent)";
+          authorWrap.appendChild(statusPill);
+        }
+      } else if (skipForSelf && hasPayload) {
+        body.textContent = post.content;
+        statusPill.className = "badge badge-warn";
+        statusPill.textContent = "Waiting for victim (suppressed for author John)";
+        authorWrap.appendChild(statusPill);
+      } else if (mode === "blacklist") {
+        const filtered = applyNaiveBlacklist(post.content);
+        const remaining = detectVectors(filtered);
+        injectVulnerableHTML(body, filtered);
+        if (remaining.length > 0) {
+          article.classList.add("post-executed");
+          statusPill.className = "badge badge-off";
+          statusPill.textContent = "Blacklist bypassed — active in DOM!";
+          authorWrap.appendChild(statusPill);
+        } else if (hasPayload) {
+          article.classList.add("post-sanitized");
+          statusPill.className = "badge badge-info";
+          statusPill.textContent = "<script> stripped by blacklist";
+          authorWrap.appendChild(statusPill);
+        }
+      } else {
+        injectVulnerableHTML(body, post.content);
+        if (hasPayload) {
+          article.classList.add("post-executed");
+          statusPill.className = "badge badge-off";
+          statusPill.textContent = "Actively executed in DOM!";
+          authorWrap.appendChild(statusPill);
+        }
+      }
+
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "timestamp";
+      timeSpan.textContent = post.time;
+
+      header.appendChild(authorWrap);
+      header.appendChild(timeSpan);
+      article.appendChild(header);
+      article.appendChild(body);
+      container.appendChild(article);
+    });
+
+    renderPipelineAndInspector(posts, mode);
+    renderCollectorAndNotice();
+  }
+
+  // Live synchronization across 2 open Chrome tabs
+  window.addEventListener("storage", (e) => {
+    if ([STORAGE_KEY_POSTS, STORAGE_KEY_MODE, STORAGE_KEY_HITS].includes(e.key)) {
+      if (document.hidden) {
+        pendingRenderOnFocus = true;
+      } else {
+        firedSignatures.clear();
+        render();
+      }
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && pendingRenderOnFocus) {
+      pendingRenderOnFocus = false;
+      firedSignatures.clear();
+      render();
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    if (pendingRenderOnFocus) {
+      pendingRenderOnFocus = false;
+      firedSignatures.clear();
+      render();
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

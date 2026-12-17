@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TechForum — Stored XSS Demo</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --primary: #1e293b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background-color: var(--primary);
+      color: #ffffff;
+      padding: 1rem 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .mode-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .mode-vulnerable {
+      background-color: var(--danger);
+      color: #fff;
+    }
+
+    .mode-safe {
+      background-color: var(--success);
+      color: #fff;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+    }
+
+    select, button {
+      font-family: inherit;
+      font-size: 0.875rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    select {
+      background-color: #ffffff;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+      border: none;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-outline {
+      background-color: transparent;
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    .btn-outline:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-danger {
+      background-color: var(--danger);
+      color: #ffffff;
+      border: none;
+    }
+
+    main {
+      max-width: 820px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .session-banner {
+      background-color: var(--surface);
+      border-left: 4px solid var(--accent);
+      padding: 0.85rem 1.25rem;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+    }
+
+    .session-banner.is-admin {
+      border-left-color: var(--danger);
+      background-color: #fef2f2;
+    }
+
+    code.token {
+      background-color: rgba(15, 23, 42, 0.08);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border-radius: 8px;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      border: 1px solid #e2e8f0;
+    }
+
+    .card h2 {
+      font-size: 1.1rem;
+      margin-bottom: 1rem;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 95px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      resize: vertical;
+      margin-bottom: 0.75rem;
+    }
+
+    textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+
+    .form-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .posts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .post {
+      background-color: var(--surface);
+      border-radius: 8px;
+      padding: 1.25rem;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+
+    .post-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.85rem;
+    }
+
+    .author-tag {
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .role-pill {
+      font-size: 0.7rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 4px;
+      background-color: #e2e8f0;
+      color: var(--primary);
+    }
+
+    .role-pill.admin {
+      background-color: #fee2e2;
+      color: var(--danger);
+    }
+
+    .suppressed-pill {
+      font-size: 0.7rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 4px;
+      background-color: #fef3c7;
+      color: #92400e;
+      font-weight: 600;
+    }
+
+    .timestamp {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .post-content {
+      font-size: 0.95rem;
+      word-break: break-word;
+    }
+
+    details.cheatsheet {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    details.cheatsheet summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .payload-item {
+      margin-top: 0.6rem;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .payload-item code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #b91c1c;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>TechForum</h1>
+      <span id="modeBadge" class="mode-badge mode-vulnerable">Vulnerable mode</span>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="userSelect">Tab user:</label>
+        <select id="userSelect">
+          <option value="student">John (User)</option>
+          <option value="admin">Administrator (Admin)</option>
+        </select>
+      </div>
+
+      <button id="toggleSecurityBtn" class="btn-outline" type="button">Switch to Safe mode</button>
+      <button id="resetBtn" class="btn-danger" type="button">Reset forum</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="sessionBanner" class="session-banner">
+      <div>
+        Logged in on this tab as <strong id="activeUserLabel">John</strong>
+      </div>
+      <div>
+        Active session cookie: <code id="activeCookieLabel" class="token"></code>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>Post a new message</h2>
+      <form id="postForm">
+        <textarea id="postInput" placeholder="Write a message for the forum... (HTML and scripts are not filtered in vulnerable mode)" required></textarea>
+        <div class="form-footer">
+          <span class="hint">Messages are synchronized with other open tabs via <code>localStorage</code>.</span>
+          <button type="submit" class="btn-primary">Post message</button>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <div id="postsContainer" class="posts-list"></div>
+    </section>
+
+    <details class="card cheatsheet">
+      <summary>Demo payloads for Stored XSS (click to expand)</summary>
+      <div class="payload-item">
+        <code id="p1">&lt;script&gt;alert('XSS executed! Stolen cookie: ' + document.cookie)&lt;/script&gt;</code>
+        <button type="button" onclick="fillPayload('p1')">Use</button>
+      </div>
+      <div class="payload-item">
+        <code id="p2">&lt;img src="x" onerror="alert('Admin token stolen: ' + document.cookie)"&gt;</code>
+        <button type="button" onclick="fillPayload('p2')">Use</button>
+      </div>
+      <div class="payload-item">
+        <code id="p3">&lt;img src="x" onerror="document.body.innerHTML='&lt;div style=&quot;max-width:400px;margin:80px auto;padding:24px;background:#fff;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);font-family:sans-serif&quot;&gt;&lt;h2 style=&quot;color:#dc2626&quot;&gt;Session Expired&lt;/h2&gt;&lt;p style=&quot;margin:12px 0&quot;&gt;Please log in again to continue:&lt;/p&gt;&lt;input type=&quot;password&quot; placeholder=&quot;Password&quot; style=&quot;width:100%;padding:8px;margin-bottom:12px&quot;&gt;&lt;button onclick=&quot;alert(\'Phishing password intercepted!\')&quot; style=&quot;width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:6px&quot;&gt;Log in&lt;/button&gt;&lt;/div&gt;'"&gt;</code>
+        <button type="button" onclick="fillPayload('p3')">Use</button>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    const STORAGE_KEY_POSTS = 'xss_demo_forum_posts';
+    const STORAGE_KEY_MODE = 'xss_demo_vulnerable_mode';
+
+    const USERS = {
+      student: {
+        name: 'John',
+        role: 'User',
+        isAdmin: false,
+        cookie: 'session_id=usr_john_74829; role=user'
+      },
+      admin: {
+        name: 'Administrator',
+        role: 'Admin',
+        isAdmin: true,
+        cookie: 'session_id=ADM_SECRET_TOKEN_99410; role=admin'
+      }
+    };
+
+    const DEFAULT_POSTS = [
+      {
+        id: 1,
+        authorKey: 'admin',
+        author: 'Administrator',
+        isAdmin: true,
+        time: '09:15',
+        content: 'Welcome to the internal TechForum! Share your questions about web security and networking here.'
+      },
+      {
+        id: 2,
+        authorKey: 'student',
+        author: 'John',
+        isAdmin: false,
+        time: '09:42',
+        content: 'Good morning! Does anyone know the best way to implement input validation on both the server and client side?'
+      }
+    ];
+
+    // Fallback for Chrome when opening the file directly via file:// (where native document.cookie is blocked)
+    (function ensureCookieSupport() {
+      document.cookie = 'xss_probe=1; path=/';
+      if (!document.cookie.includes('xss_probe=1')) {
+        Object.defineProperty(document, 'cookie', {
+          get() {
+            return sessionStorage.getItem('simulated_tab_cookie') || '';
+          },
+          set(val) {
+            const clean = val.split(';')[0];
+            sessionStorage.setItem('simulated_tab_cookie', clean);
+          }
+        });
+      }
+    })();
+
+    let pendingRenderOnFocus = false;
+
+    function getCurrentUserKey() {
+      let key = sessionStorage.getItem('tab_user_key');
+      if (!key || !USERS[key]) {
+        key = 'student';
+        sessionStorage.setItem('tab_user_key', key);
+      }
+      return key;
+    }
+
+    function syncTabSession() {
+      const user = USERS[getCurrentUserKey()];
+      document.getElementById('userSelect').value = getCurrentUserKey();
+      document.getElementById('activeUserLabel').textContent = `${user.name} (${user.role})`;
+      document.getElementById('activeCookieLabel').textContent = user.cookie;
+
+      const banner = document.getElementById('sessionBanner');
+      banner.classList.toggle('is-admin', user.isAdmin);
+
+      // Synchronize this tab's active session cookie to document.cookie
+      document.cookie = `${user.cookie}; path=/`;
+      sessionStorage.setItem('simulated_tab_cookie', user.cookie);
+    }
+
+    function isVulnerableMode() {
+      const stored = localStorage.getItem(STORAGE_KEY_MODE);
+      return stored === null ? true : stored === 'true';
+    }
+
+    function updateSecurityUI() {
+      const vuln = isVulnerableMode();
+      const badge = document.getElementById('modeBadge');
+      const btn = document.getElementById('toggleSecurityBtn');
+
+      if (vuln) {
+        badge.textContent = 'Vulnerable mode (innerHTML)';
+        badge.className = 'mode-badge mode-vulnerable';
+        btn.textContent = 'Switch to Safe mode';
+      } else {
+        badge.textContent = 'Safe mode (textContent)';
+        badge.className = 'mode-badge mode-safe';
+        btn.textContent = 'Switch to Vulnerable mode';
+      }
+    }
+
+    function getPosts() {
+      const raw = localStorage.getItem(STORAGE_KEY_POSTS);
+      if (!raw) {
+        localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(DEFAULT_POSTS));
+        return DEFAULT_POSTS;
+      }
+      return JSON.parse(raw);
+    }
+
+    function savePosts(posts) {
+      localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(posts));
+    }
+
+    // Ensures both event handlers (<img onerror=...>) and <script> tags execute in vulnerable mode
+    function injectVulnerableHTML(container, html) {
+      container.innerHTML = html;
+      const scripts = container.querySelectorAll('script');
+      scripts.forEach((oldScript) => {
+        const newScript = document.createElement('script');
+        Array.from(oldScript.attributes).forEach((attr) => {
+          newScript.setAttribute(attr.name, attr.value);
+        });
+        newScript.textContent = oldScript.textContent;
+        oldScript.parentNode.replaceChild(newScript, oldScript);
+      });
+    }
+
+    function renderPosts() {
+      syncTabSession();
+      updateSecurityUI();
+
+      const container = document.getElementById('postsContainer');
+      container.innerHTML = '';
+      const posts = getPosts();
+      const vuln = isVulnerableMode();
+      const currentUserKey = getCurrentUserKey();
+
+      posts.forEach((post) => {
+        const isPostByJohn = post.authorKey === 'student' || post.author === 'John' || post.author === 'Jan';
+        const skipExecutionForJohn = currentUserKey === 'student' && isPostByJohn;
+
+        const article = document.createElement('article');
+        article.className = 'post';
+
+        const header = document.createElement('div');
+        header.className = 'post-header';
+
+        const authorSpan = document.createElement('span');
+        authorSpan.className = 'author-tag';
+        authorSpan.textContent = post.author + ' ';
+
+        const pill = document.createElement('span');
+        pill.className = post.isAdmin ? 'role-pill admin' : 'role-pill';
+        pill.textContent = post.isAdmin ? 'Admin' : 'User';
+        authorSpan.appendChild(pill);
+
+        if (vuln && skipExecutionForJohn && /<[a-z][\s\S]*>/i.test(post.content)) {
+          const suppressedPill = document.createElement('span');
+          suppressedPill.className = 'suppressed-pill';
+          suppressedPill.textContent = 'Not executed for author John';
+          authorSpan.appendChild(suppressedPill);
+        }
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'timestamp';
+        timeSpan.textContent = post.time;
+
+        header.appendChild(authorSpan);
+        header.appendChild(timeSpan);
+
+        const body = document.createElement('div');
+        body.className = 'post-content';
+
+        if (vuln && !skipExecutionForJohn) {
+          injectVulnerableHTML(body, post.content);
+        } else {
+          body.textContent = post.content;
+        }
+
+        article.appendChild(header);
+        article.appendChild(body);
+        container.appendChild(article);
+      });
+    }
+
+    function fillPayload(elementId) {
+      const codeEl = document.getElementById(elementId);
+      document.getElementById('postInput').value = codeEl.textContent;
+    }
+
+    document.getElementById('userSelect').addEventListener('change', (e) => {
+      sessionStorage.setItem('tab_user_key', e.target.value);
+      renderPosts();
+    });
+
+    document.getElementById('toggleSecurityBtn').addEventListener('click', () => {
+      const next = !isVulnerableMode();
+      localStorage.setItem(STORAGE_KEY_MODE, String(next));
+      renderPosts();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEY_POSTS, JSON.stringify(DEFAULT_POSTS));
+      renderPosts();
+    });
+
+    document.getElementById('postForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('postInput');
+      const content = input.value.trim();
+      if (!content) return;
+
+      const userKey = getCurrentUserKey();
+      const user = USERS[userKey];
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 5);
+
+      const posts = getPosts();
+      posts.push({
+        id: Date.now(),
+        authorKey: userKey,
+        author: user.name,
+        isAdmin: user.isAdmin,
+        time,
+        content
+      });
+
+      savePosts(posts);
+      input.value = '';
+      renderPosts();
+    });
+
+    // Listen for changes from other tabs
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY_POSTS || e.key === STORAGE_KEY_MODE) {
+        if (document.hidden) {
+          pendingRenderOnFocus = true;
+        } else {
+          renderPosts();
+        }
+      }
+    });
+
+    // As soon as you click on the victim tab, first update the session cookie and then execute the XSS
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        syncTabSession();
+        if (pendingRenderOnFocus) {
+          pendingRenderOnFocus = false;
+          renderPosts();
+        }
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      syncTabSession();
+      if (pendingRenderOnFocus) {
+        pendingRenderOnFocus = false;
+        renderPosts();
+      }
+    });
+
+    // Initialization
+    renderPosts();
+  </script>
+</body>
+</html>
